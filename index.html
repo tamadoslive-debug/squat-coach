@@ -49,6 +49,13 @@ main{max-width:1240px;margin:auto;padding:16px}
 #goal{width:110px;font-weight:600}
 #goal.need{border-color:var(--bad);box-shadow:0 0 0 2px var(--bad)}
 .err{margin:0;color:var(--bad);font-weight:600;font-size:14px}
+.amp{background:var(--card);border-radius:12px;padding:0 12px;max-width:760px}
+.amp summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;font-size:15px}
+.amp summary b{font-weight:600}
+.ampin{display:grid;gap:8px;padding-bottom:10px}
+.ampin .small{margin:0}
+.rng input{width:170px;accent-color:var(--or);min-height:44px}
+.rng output{font-weight:600;color:var(--ink);min-width:7ch}
 .opt{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:14px;color:var(--mut);margin-bottom:14px}
 .opt label{display:inline-flex;align-items:center;gap:6px}
 .opt input[type=number],.opt select{font:16px Inter,system-ui,sans-serif;min-height:44px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
@@ -87,6 +94,15 @@ video#vid{display:none}
       <button id="d10" aria-pressed="false">10 с</button>
     </div>
   </div>
+  <details class="amp" id="ampBox"><summary>Амплитуда: <b id="ampSum">параллель · полное выпрямление</b></summary>
+    <div class="ampin">
+      <div class="row"><label class="field">Нижняя точка <select id="botSel"><option value="8">Глубокий: ниже параллели</option><option value="0" selected>Стандарт: параллель</option><option value="-20">Полуприсед</option><option value="-35">Четверть приседа</option><option value="c">Свой уровень</option></select></label>
+        <label class="field rng" id="botBox" hidden><input id="botCm" type="range" min="-40" max="15" step="1" value="0" aria-label="Нижняя точка, см"><output id="botOut">0 см</output></label></div>
+      <div class="row"><label class="field">Верхняя точка <select id="topSel"><option value="0" selected>Стандарт: полное выпрямление</option><option value="5">Колени чуть согнуты (~5 см)</option><option value="12">Постоянное напряжение (~12 см)</option><option value="c">Свой уровень</option></select></label>
+        <label class="field rng" id="topBox" hidden><input id="topCm" type="range" min="0" max="30" step="1" value="0" aria-label="Верхняя точка, см"><output id="topOut">0 см</output></label></div>
+      <p class="mut small">Нижняя точка — где таз относительно колена: 0 — параллель, плюс — ниже колена, минус — выше. Верхняя — на сколько сантиметров ниже полного выпрямления можно останавливаться. На видео цели показаны оранжевыми линиями.</p>
+    </div>
+  </details>
   <p id="goalErr" class="err" hidden>Сначала введите цель: сколько повторений вы сделаете в этом подходе.</p>
   <button id="bRec" class="go big">Начать запись упражнения</button>
   <div class="row">
@@ -157,7 +173,11 @@ video#vid{display:none}
 #review h3{font-size:22px;margin:22px 0 10px}
 .rv{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px){.rv{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:start}}
+#rvBox{position:relative}
 #rvVid{width:100%;max-height:72vh;background:#0b1726;border-radius:14px;display:block}
+#rvCap{position:absolute;left:10px;right:10px;top:10px;background:rgba(190,25,25,.92);color:#fff;font-weight:600;font-size:16px;line-height:1.35;border-radius:10px;padding:8px 12px;pointer-events:none}
+.vchk{display:inline-flex;align-items:center;gap:8px;font-weight:600;min-height:44px}
+.vchk input{width:22px;height:22px;accent-color:var(--or)}
 .rvside{display:grid;gap:10px}
 .rvside p{margin:0}
 .gal{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
@@ -175,10 +195,12 @@ video#vid{display:none}
 <section id="review" hidden>
   <h2>Разбор подхода</h2>
   <div class="rv">
-    <div id="rvBox"><video id="rvVid" controls playsinline></video></div>
+    <div id="rvBox"><video id="rvVid" controls playsinline></video><div id="rvCap" hidden></div></div>
     <div class="rvside">
       <p id="rvNo" class="mut" hidden>Видео записать не удалось: этот браузер не поддерживает запись. Снимки ошибок и разбор ниже доступны.</p>
       <p class="mut small">Видео записано вместе со скелетом и счётчиком повторов. Нажмите на снимок, чтобы открыть его и перейти к этому моменту в видео.</p>
+      <label class="vchk"><input id="rvVoice" type="checkbox" checked> Озвучивать ошибки при просмотре</label>
+      <p class="mut small" id="rvEvN"></p>
       <div class="mbtns"><a id="rvDl" class="btn" hidden>Скачать видео</a></div>
     </div>
   </div>
@@ -206,6 +228,8 @@ video#vid{display:none}
 <li>Нажмите «Начать запись упражнения», поставьте телефон и встаньте в кадр, пока идёт отсчёт.</li>
 <li>Запись остановится сама через пару секунд после последнего повтора цели. Можно остановить раньше кнопкой «Завершить подход».</li>
 <li>Ниже появятся видео, снимки ошибок и разбор.</li>
+<li>Свою нижнюю и верхнюю точку можно задать в блоке «Амплитуда». По умолчанию — параллель и полное выпрямление.</li>
+<li>При пересмотре видео голос называет ошибки в момент, когда они происходят.</li>
 <li>В зачёт идёт любой повтор, даже неглубокий или без полного выпрямления; его ошибки показываются в отчёте.</li>
 </ol></section>
 <section><h3>Как снимать</h3><ul>
@@ -242,8 +266,10 @@ class OneEuro{
 }
 
 class Squat{
-  constructor(view,heightCm){this.view=view;this.h=heightCm/100;this.flt={};this.side=null;this.standLeg=null;this.standS=null;this.hist=[];this.marks=[];this.thigh=0;this.skip=0;this.prevHip=null;this.body=0;this.state='top';this.topMin=null;this.reps=[];this.cur=null;this.base={};this.trail=[];this.live={}}
+  constructor(view,heightCm,opt){this.view=view;this.h=heightCm/100;this.bot=(opt&&opt.bot)||0;this.top=(opt&&opt.top)||0;this.flt={};this.side=null;this.standLeg=null;this.standS=null;this.hist=[];this.marks=[];this.thigh=0;this.skip=0;this.prevHip=null;this.body=0;this.state='top';this.topMin=null;this.reps=[];this.cur=null;this.base={};this.trail=[];this.live={}}
   mpp(){return this.body?this.h*0.88/this.body:0}
+  u(cm){const m=this.mpp(),th=this.thigh||1;return m?cm/100/(th*m):cm/42}
+  tgt(){return this.u(this.bot)}
   smooth(lm,t){const o=[];for(const i of USED){const p=lm[i]||{x:0,y:0,v:0};const f=this.flt[i]||(this.flt[i]={x:new OneEuro(1.5,.02),y:new OneEuro(1.5,.02)});o[i]={x:f.x.f(p.x,t),y:f.y.f(p.y,t),v:p.v}}return o}
   feat(p){
     const L={sh:p[11],hip:p[23],kn:p[25],an:p[27],he:p[29],to:p[31]},R={sh:p[12],hip:p[24],kn:p[26],an:p[28],he:p[30],to:p[32]};
@@ -291,10 +317,10 @@ class Squat{
     let ev=null;
     if(this.state==='lock'){
       const k=this.lk;k.kmax=Math.max(k.kmax,f.knee);k.dmin=Math.min(k.dmin,d);this.topMin=Math.min(this.topMin,d);if(d<this.topMin+.03)this.lowT=t;
-      const again=d>this.topMin+.10,stood=d<.08&&(this.view!=='side'||f.knee>=163);
+      const again=d>this.topMin+.10,stood=this.top?d<this.u(this.top)+.03:d<.08&&(this.view!=='side'||f.knee>=163);
       if(stood||again||t-k.t>.9){
-        const noLock=k.dmin>.18||(this.view==='side'&&k.kmax<158);
-        if(noLock)k.r.issues.push({k:'lock',pen:10,txt:'Не выпрямляешься полностью наверху'});
+        const noLock=this.top?k.dmin>this.u(this.top+3):k.dmin>.18||(this.view==='side'&&k.kmax<158);
+        if(noLock)k.r.issues.push({k:'lock',pen:10,txt:this.top?'Не поднимаешься до заданной верхней точки':'Не выпрямляешься полностью наверху'});
         this.done(k.r);this.marks.push(t);ev={rep:k.r};this.state='top';this.lk=null;
       }
     }
@@ -320,7 +346,7 @@ class Squat{
     this.live={d,f,state:this.state,ev};
     return f}
   say(c,k,txt){if(c.cued.has(k))return null;c.cued.add(k);return{cue:txt}}
-  cueBottom(c){const b=c.fr[c.ib];return b.marg<-.05?this.say(c,'depth','Глубже'):null}
+  cueBottom(c){const b=c.fr[c.ib];return b.marg<this.tgt()-this.u(2)?this.say(c,'depth','Глубже'):null}
   cueUp(c,f){
     const th=this.thigh||1;
     if((c.base.heelY-f.heelY)/th>.06)return this.say(c,'heel','Вес на пятки');
@@ -333,9 +359,9 @@ class Squat{
     const vMean=mpp&&tUp>0?(b.d-last.d)*th*mpp/tUp:0;
     let vPeak=0;for(let i=c.ib+2;i<fr.length;i++){const dt=fr[i].t-fr[i-2].t;if(dt>0)vPeak=Math.max(vPeak,(fr[i-2].d-fr[i].d)*th*mpp/dt)}
     const R={n:this.reps.length+1,tDown,tUp,vMean,vPeak,depth:b.marg,kneeMin:minOf(fr,x=>x.knee),issues:[]};
-    R.shortCm=mpp&&b.marg<0?Math.round(-b.marg*th*mpp*100):0;
+    const tg=this.tgt();R.tb=c.tb;R.shortCm=b.marg<tg?Math.round((tg-b.marg)*(mpp?th*mpp*100:42)):0;
     const add=(k,pen,txt)=>R.issues.push({k,pen,txt});
-    if(b.marg<-.05)add('depth',Math.min(30,Math.round(10-b.marg*80)),b.marg<-.45?'Неполная амплитуда: четверть приседа':'Не дошёл до параллели');
+    if(b.marg<tg-this.u(2))add('depth',Math.min(30,Math.round(10+(tg-b.marg)*80)),this.bot?'Не дошёл до заданной глубины':b.marg<-.45?'Неполная амплитуда: четверть приседа':'Не дошёл до параллели');
     if(maxOf(fr,x=>(c.base.heelY-x.heelY)/th)>.06)add('heel',15,'Пятки отрываются от пола');
     if(tDown<.6)add('fast',5,'Слишком быстрое опускание');
     if(this.view==='side'){
@@ -371,7 +397,7 @@ const FIX={
   pelvis:'Одна нога нагружается сильнее. Добавьте односторонние упражнения: выпады, болгарские сплит-приседы.'
 };
 
-function summarize(reps,goal){
+function summarize(reps,goal,bot,topCm){
   const n=reps.length;if(!n)return null;
   const avg=Math.round(reps.reduce((a,r)=>a+r.score,0)/n),cnt={};
   for(const r of reps)for(const i of r.issues){(cnt[i.k]=cnt[i.k]||{n:0,txt:i.txt}).n++}
@@ -389,9 +415,11 @@ function summarize(reps,goal){
   else if(vBest>.75&&(loss===null||loss<.15))w=['up','Можно добавить 5–10%','Повторы быстрые (до '+f2(vBest)+' м/с), скорость почти не падает: запас есть.'];
   else w=['keep','Вес подходящий','Лучший повтор '+f2(vBest)+' м/с'+(loss!==null?', потеря скорости '+pct(loss):'')+': рабочая зона.'];
   const amp=[];
-  if(shallow>n/2)amp.push('Увеличьте амплитуду: в '+shallow+' из '+n+' повторов не было параллели.');
-  else if(shallow)amp.push('Амплитуда почти стабильна: параллели не было в '+shallow+' из '+n+' повторов, следите за последними повторами.');
-  else amp.push('Амплитуда в норме: все повторы до параллели или глубже.');
+  const lvl=bot?'заданной глубины':'параллели';
+  if(shallow>n/2)amp.push('Увеличьте амплитуду: в '+shallow+' из '+n+' повторов не дошли до '+lvl+'.');
+  else if(shallow)amp.push('Амплитуда почти стабильна: в '+shallow+' из '+n+' повторов не дошли до '+lvl+', следите за последними повторами.');
+  else amp.push('Амплитуда в норме: все повторы до '+lvl+' или глубже.');
+  const lk=reps.filter(r=>r.issues.some(i=>i.k==='lock')).length;if(lk)amp.push('Верхняя точка: в '+lk+' из '+n+' повторов не поднялись до '+(topCm?'заданного уровня':'полного выпрямления')+'.');
   const tD=reps.reduce((a,r)=>a+r.tDown,0)/n,tU=reps.reduce((a,r)=>a+r.tUp,0)/n;
   amp.push(tD<.7?'Опускайтесь медленнее: сейчас около '+tD.toFixed(1).replace('.',',')+' с, лучше 1,5–2 с.':'Темп опускания хороший: около '+tD.toFixed(1).replace('.',',')+' с.');
   if(n>2&&reps[n-1].tUp>reps[0].tUp*1.5)amp.push('Подъём замедлился с '+reps[0].tUp.toFixed(1).replace('.',',')+' до '+reps[n-1].tUp.toFixed(1).replace('.',',')+' с — признак утомления.');
@@ -444,7 +472,7 @@ const MODELS={lite:'https://storage.googleapis.com/mediapipe-models/pose_landmar
 const BOTTOM=['depth','lean','heel','bar'];
 let view='side',mode=null,phase='idle',an=null,lmk=null,lmKind=null,raf=0,stream=null,lastVT=-1,ts=0,demoT0=0,cueTimer=0;
 let delay=5,goal=0,countT=0,lastLeft=null,recT0=0,rec=null,chunks=[],recMime='',recUrl=null,fileUrl=null,recTimer=0,autoEnd=0;
-let shots=[],snapB=null,snapM=null,midDone=false,cur=-1;
+let shots=[],snapB=null,snapM=null,midDone=false,cur=-1,vEv=[],rvPrev=0,capTimer=0;
 
 const fmt=t=>{t=Math.max(0,t||0);const m=Math.floor(t/60),s=Math.floor(t%60);return m+':'+String(s).padStart(2,'0')};
 const clock=()=>mode==='file'?vid.currentTime:(performance.now()-recT0)/1000;
@@ -473,8 +501,8 @@ function halt(){
   vid.pause();$('bEnd').hidden=true;$('count').hidden=true;$('recb').hidden=true;
 }
 function begin(m){
-  halt();mode=m;phase='idle';an=new Squat(view,+$('h').value||175);lastVT=-1;lastLeft=null;
-  shots=[];snapB=snapM=null;midDone=false;rec=null;
+  halt();mode=m;phase='idle';an=new Squat(view,+$('h').value||175,ampOpt());lastVT=-1;lastLeft=null;
+  shots=[];vEv=[];snapB=snapM=null;midDone=false;rec=null;
   $('reps').innerHTML='';$('summary').innerHTML='';$('review').hidden=true;rv.removeAttribute('src');status('');stats();
 }
 function fail(e){console.error(e);halt();mode=null;phase='idle';placeholder('Не удалось запустить');status((e&&e.name==='NotAllowedError'?'Нет доступа к камере: разрешите его в настройках браузера. ':'Камера или модель позы недоступны. ')+'Внутри окна Claude камера заблокирована: откройте сайт приложения в Safari или Chrome. Демо работает везде.')}
@@ -566,6 +594,7 @@ function proc(lm,t){
 }
 function onRep(r){
   addRep(r);
+  if(r.issues.length){const vt=clock()-((an.lastF&&an.lastF.t||0)-r.tb);vEv.push({t:Math.max(0,vt),txt:'Повтор '+r.n+': '+r.issues.map(i=>i.txt).join('. ')})}
   const crit=r.issues.filter(i=>i.pen>=15);
   if(crit.length){
     const b=crit.filter(i=>BOTTOM.includes(i.k)),m=crit.filter(i=>!BOTTOM.includes(i.k));
@@ -598,11 +627,13 @@ function draw(p,f){
   const dot=(a,c)=>{ctx.fillStyle=c||'#fff';ctx.strokeStyle='#0b1726';ctx.lineWidth=lw/2;ctx.beginPath();ctx.arc(a.x,a.y,r,0,7);ctx.fill();ctx.stroke()};
   ctx.lineCap='round';
   if(an.trail.length>1){ctx.fillStyle='rgba(255,255,255,.75)';an.trail.forEach((q,i)=>{if(i%2)return;ctx.beginPath();ctx.arc(q.x,q.y,lw*.55,0,7);ctx.fill()})}
-  const deep=f.marg!=null&&f.marg>=-.05;
+  const tg=an.tgt(),deep=f.marg!=null&&f.marg>=tg-an.u(2),yB=f.kn.y+tg*an.thigh;
+  if(an.top&&an.standLeg){const yT=f.an.y-an.standLeg+an.u(an.top)*an.thigh;ctx.setLineDash([lw*2,lw*1.5]);line({x:f.hip.x-W*.18,y:yT},{x:f.hip.x+W*.18,y:yT},'#ff7a1a');ctx.setLineDash([]);label('верх',f.hip.x+W*.18+lw,yT+lw*2,lw*.8)}
   if(an.view==='side'){
     ctx.setLineDash([lw,lw*2]);line({x:f.midX,y:f.he.y+r*2},{x:f.midX,y:Math.max(0,f.sh.y-W*.25)},'rgba(255,255,255,.6)');ctx.setLineDash([]);
     line(f.sh,f.hip);line(f.hip,f.kn);line(f.kn,f.an);line(f.an,f.he);line(f.he,f.to);line(f.an,f.to);
-    line({x:f.kn.x-W*.08,y:f.kn.y},{x:f.kn.x+W*.08,y:f.kn.y},deep?'#3fd085':'rgba(255,255,255,.35)');
+    line({x:f.hip.x-W*.12,y:yB},{x:f.hip.x+W*.12,y:yB},deep?'#3fd085':(an.bot?'#ff7a1a':'rgba(255,255,255,.4)'));
+    if(an.bot)label('низ',f.hip.x+W*.12+lw,yB+lw*2,lw*.8);
     [f.sh,f.hip,f.kn,f.an].forEach(a=>dot(a));dot(f.hip,deep?'#3fd085':'#fff');
     label(Math.round(f.knee)+'°',f.kn.x+r*2,f.kn.y-r*2,lw);
   }else{
@@ -610,7 +641,8 @@ function draw(p,f){
     for(const s of [L,R]){line(s.sh,s.hip);line(s.hip,s.kn,val?'#ff6b6b':null);line(s.kn,s.an,val?'#ff6b6b':null);line(s.an,s.to)}
     line(L.sh,R.sh);line(L.hip,R.hip);
     for(const s of [L,R])[s.sh,s.hip,s.kn,s.an].forEach(a=>dot(a));
-    line({x:f.kn.x-W*.2,y:f.kn.y},{x:f.kn.x+W*.2,y:f.kn.y},deep?'#3fd085':'rgba(255,255,255,.3)');
+    line({x:f.kn.x-W*.2,y:yB},{x:f.kn.x+W*.2,y:yB},deep?'#3fd085':(an.bot?'#ff7a1a':'rgba(255,255,255,.3)'));
+    if(an.bot)label('низ',f.kn.x+W*.2+lw,yB+lw*2,lw*.8);
   }
 }
 function label(t,x,y,lw){ctx.font='700 '+Math.round(lw*6)+'px Outfit,sans-serif';const w=ctx.measureText(t).width;ctx.fillStyle='rgba(11,23,38,.8)';ctx.fillRect(x-lw,y-lw*6,w+lw*2,lw*7.5);ctx.fillStyle='#fff';ctx.fillText(t,x,y)}
@@ -635,7 +667,7 @@ function stats(){trace();
   $('phase').textContent=L.lost?'Не вижу ноги целиком':L.state==='down'?'Опускание':L.state==='up'?'Подъём':'Стойка — можно начинать';
 }
 
-function depthTxt(r){return r.depth>=.1?'ниже параллели':r.depth>=-.05?'параллель':'не хватило '+(r.shortCm?r.shortCm+' см':'до параллели')}
+function depthTxt(r){if(r.issues.some(i=>i.k==='depth'))return 'не хватило '+(r.shortCm?r.shortCm+' см':'глубины')+(an&&an.bot?' до цели':'');return r.depth>=.1?'ниже параллели':r.depth>=-.05?'параллель':'выше параллели, в пределах цели'}
 function addRep(r){
   const d=document.createElement('div');d.className='rep '+cls(r.score);
   d.innerHTML='<div class="rh"><span>Повтор '+r.n+'</span><b class="'+cls(r.score)+'">'+r.score+'</b></div><div class="rm">'+depthTxt(r)+' · вверх '+r.tUp.toFixed(1).replace('.',',')+' с'+(r.vMean?' · '+r.vMean.toFixed(2).replace('.',',')+' м/с':'')+'</div>'+(r.issues.length?'<ul>'+r.issues.map(i=>'<li>'+i.txt+'</li>').join('')+'</ul>':'<p class="okt">Чисто</p>');
@@ -646,7 +678,7 @@ async function endSet(){
   if(!mode)return;const m=mode;mode=null;const wasCount=phase==='count';phase='idle';
   cancelAnimationFrame(raf);raf=0;const blob=await stopRecorder();halt();
   if(wasCount){placeholder('Запись отменена');stats();return}
-  const S=summarize(an.reps,goal),box=$('summary');
+  const S=summarize(an.reps,goal,an.bot,an.top),box=$('summary');
   if(!S){box.innerHTML='<p class="mut">Повторы не найдены. Проверьте, что в кадре всё тело и выбран правильный ракурс.</p>'}
   else{
     const cl=' В зачёт идут все повторы: чистых '+S.clean+', с ошибками '+(S.n-S.clean)+'.';
@@ -673,9 +705,16 @@ function review(m,blob){
   else if(m==='file'&&fileUrl)url=fileUrl;
   if(url){rv.src=url;$('rvBox').hidden=false}else{$('rvBox').hidden=true;$('rvNo').hidden=false}
   $('galN').textContent=shots.length?'· '+shots.length:'';
+  $('rvEvN').textContent=vEv.length?'Голос назовёт ошибки в '+vEv.length+' '+(vEv.length===1?'повторе':'повторах')+' в тот момент, когда они происходят на видео.':'Ошибок для озвучки нет — все повторы чистые.';rvPrev=0;
   $('gal').innerHTML=shots.length?shots.map((s,i)=>'<button class="shot" data-i="'+i+'"><img src="'+s.url+'" alt="Повтор '+s.rep+'"><span><b>Повтор '+s.rep+' · '+fmt(s.t)+'</b>'+s.txt.join(', ')+'</span></button>').join(''):'<p class="ok" style="font-weight:600;margin:0">Критических ошибок не было.</p>';
   $('review').hidden=false;setTimeout(()=>$('review').scrollIntoView({behavior:'smooth',block:'start'}),300);
 }
+function sayR(t){if(!$('rvVoice').checked)return;try{const u=new SpeechSynthesisUtterance(t);u.lang='ru-RU';u.rate=1.05;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+function capR(t){const c=$('rvCap');c.textContent=t;c.hidden=false;clearTimeout(capTimer);capTimer=setTimeout(()=>c.hidden=true,3500)}
+rv.addEventListener('timeupdate',()=>{const now=rv.currentTime;if(!rv.paused&&now>rvPrev&&now-rvPrev<1.5){const e=vEv.filter(x=>x.t>rvPrev&&x.t<=now).pop();if(e){capR(e.txt);sayR(e.txt)}}rvPrev=now});
+rv.addEventListener('seeking',()=>{rvPrev=rv.currentTime;try{speechSynthesis.cancel()}catch(e){}});
+rv.addEventListener('pause',()=>{try{speechSynthesis.cancel()}catch(e){}});
+rv.addEventListener('play',()=>{rvPrev=Math.max(0,rv.currentTime-.05)});
 rv.addEventListener('loadedmetadata',()=>{if(rv.duration===Infinity){rv.currentTime=1e101;rv.addEventListener('timeupdate',function f(){rv.removeEventListener('timeupdate',f);rv.currentTime=0})}});
 $('gal').addEventListener('click',e=>{const b=e.target.closest('.shot');if(!b)return;cur=+b.dataset.i;const s=shots[cur];
   $('mImg').src=s.url;$('mCap').textContent='Повтор '+s.rep+' · '+fmt(s.t)+' — '+s.txt.join(', ');
@@ -686,8 +725,22 @@ $('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeM()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeM()});
 $('mSeek').onclick=()=>{const s=shots[cur];closeM();try{rv.currentTime=Math.max(0,s.t-1.5);rv.play().catch(()=>{})}catch(e){}rv.scrollIntoView({behavior:'smooth',block:'center'})};
 
+const BOT={'8':'ниже параллели','0':'параллель','-20':'полуприсед','-35':'четверть'},TOP={'0':'полное выпрямление','5':'колени чуть согнуты','12':'постоянное напряжение'};
+function ampOpt(){const b=$('botSel').value,t=$('topSel').value;return{bot:b==='c'?+$('botCm').value:+b,top:t==='c'?+$('topCm').value:+t}}
+const cmTxt=v=>v>0?'на '+v+' см ниже колена':v<0?'на '+(-v)+' см выше колена':'параллель';
+function ampUI(save){
+  const b=$('botSel').value,t=$('topSel').value,o=ampOpt();
+  $('botBox').hidden=b!=='c';$('topBox').hidden=t!=='c';
+  $('botOut').textContent=(o.bot>0?'+':'')+o.bot+' см';$('topOut').textContent=o.top+' см';
+  $('ampSum').textContent=(b==='c'?cmTxt(o.bot):BOT[b])+' · '+(t==='c'?(o.top?'на '+o.top+' см ниже выпрямления':'полное выпрямление'):TOP[t]);
+  if(an&&!mode){}else if(an){an.bot=o.bot;an.top=o.top}
+  if(save)try{localStorage.setItem('sq.amp',JSON.stringify({b,t,bc:$('botCm').value,tc:$('topCm').value}))}catch(e){}
+}
+try{const a=JSON.parse(localStorage.getItem('sq.amp')||'null');if(a){$('botSel').value=a.b;$('topSel').value=a.t;$('botCm').value=a.bc;$('topCm').value=a.tc}}catch(e){}
+['botSel','topSel','botCm','topCm'].forEach(id=>$(id).addEventListener('input',()=>ampUI(true)));
+ampUI(false);
 function setView(v){view=v;$('vSide').setAttribute('aria-pressed',v==='side');$('vFront').setAttribute('aria-pressed',v==='front');
-  if(mode==='demo')startDemo();else if(mode&&an){an=new Squat(view,+$('h').value||175);$('reps').innerHTML=''}stats()}
+  if(mode==='demo')startDemo();else if(mode&&an){an=new Squat(view,+$('h').value||175,ampOpt());$('reps').innerHTML=''}stats()}
 function setDelay(d){delay=d;$('d5').setAttribute('aria-pressed',d===5);$('d10').setAttribute('aria-pressed',d===10)}
 $('vSide').onclick=()=>setView('side');
 $('vFront').onclick=()=>setView('front');
