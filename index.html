@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Присед: анализ техники</title>
+<meta name="claude:search" content="Прототип приложения, которое по видео или камере распознаёт скелет и оценивает технику приседания сбоку или спереди. Считает повторы, измеряет глубину, наклон корпуса, положение коленей, пяток и скорость подъёма, ставит оценку каждому повтору и советует, что исправить, менять ли вес и амплитуду. Похоже на тренера с компьютерным зрением или VBT-трекер скорости штанги.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8f1fb);--sky:#4fb3e8;--or:#ff7a1a;--mut:light-dark(#566a82,#9fb2c8);--card:light-dark(#eef5fb,#132540);--line:light-dark(#d5e2ee,#22395a);--ok:light-dark(#1d8f55,#3fd085);--mid:light-dark(#b86a00,#ffb547);--bad:light-dark(#c9302c,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.05;margin:0}
+button,.btn{font:600 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;cursor:pointer;background:var(--card);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;position:relative}
+button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.ok{color:var(--ok)}.mid{color:var(--mid)}.bad{color:var(--bad)}.mut{color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--sky);color:#10223a;padding:20px 16px 18px}
+header .in{max-width:1240px;margin:auto}
+header h1{font-size:clamp(30px,6vw,46px)}
+header p{margin:8px 0 0;max-width:64ch}
+</style>
+<header><div class="in">
+<h1>Присед: анализ техники</h1>
+<p>Снимите подход сбоку или спереди. Приложение найдёт скелет, посчитает повторы, оценит каждый и подскажет, что исправить, менять ли вес и амплитуду.</p>
+</div></header>
+
+<style>
+main{max-width:1240px;margin:auto;padding:16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.seg{display:inline-flex;background:var(--card);border-radius:12px;padding:3px}
+.seg button{background:transparent;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--sky);color:#10223a}
+.go{background:var(--or);color:#fff}
+.btn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.opt{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:14px;color:var(--mut);margin-bottom:14px}
+.opt label{display:inline-flex;align-items:center;gap:6px}
+.opt input[type=number],.opt select{font:16px Inter,system-ui,sans-serif;min-height:44px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.opt input[type=number]{width:80px}
+.opt input[type=checkbox]{width:22px;height:22px;accent-color:var(--or)}
+[hidden]{display:none!important}
+.grid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.stage{position:relative;background:#0b1726;border-radius:14px;overflow:hidden}
+.stage canvas{display:block;width:100%;height:auto;max-height:76vh;object-fit:contain}
+#cue{position:absolute;left:12px;right:12px;top:12px;text-align:center;font:700 clamp(20px,5vw,30px) Outfit,sans-serif;color:#fff;background:rgba(255,122,26,.94);border-radius:12px;padding:8px 12px;opacity:0;transition:opacity .2s;pointer-events:none}
+#cue.on{opacity:1}
+#status{position:absolute;left:12px;right:12px;bottom:12px;color:#d9eaf8;font-size:14px;background:rgba(11,23,38,.86);border-radius:10px;padding:10px 12px}
+#status:empty{display:none}
+video{display:none}
+</style>
+<main>
+<div class="bar">
+  <div class="seg" role="group" aria-label="Ракурс">
+    <button id="vSide" aria-pressed="true">Сбоку</button>
+    <button id="vFront" aria-pressed="false">Спереди</button>
+  </div>
+  <button id="bCam" class="go">Камера</button>
+  <label class="btn" id="bFile">Видео<input id="file" type="file" accept="video/*"></label>
+  <button id="bDemo">Демо</button>
+  <button id="bFlip" hidden>Сменить камеру</button>
+  <button id="bEnd" class="go" hidden>Завершить подход</button>
+</div>
+<div class="opt">
+  <label>Рост, см <input id="h" type="number" min="120" max="230" value="175"></label>
+  <label><input id="voice" type="checkbox" checked> Голосовые подсказки</label>
+  <label>Обработка видео <select id="rate"><option value="1">1×</option><option value="0.5" selected>0,5× — точнее</option><option value="0.25">0,25× — слабый телефон</option></select></label>
+</div>
+
+<div class="grid">
+<div class="stage"><canvas id="cv" width="600" height="800"></canvas><div id="cue"></div><div id="status"></div></div>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.stats div{background:var(--card);border-radius:12px;padding:10px}
+.stats b{display:block;font:700 clamp(22px,4.5vw,34px)/1.05 Outfit,sans-serif}
+.stats span{font-size:13px;color:var(--mut)}
+#phase{font-weight:600;margin:0 0 14px;color:var(--mut)}
+.panel h2{font-size:28px;margin:22px 0 10px}
+.panel h3{font-size:20px;margin:18px 0 8px}
+.reps{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.reps:empty::before{content:"Здесь появятся оценки повторов.";color:var(--mut);font-size:14px}
+.rep{flex:0 0 230px;scroll-snap-align:start;background:var(--card);border-radius:12px;padding:10px 12px;border-top:4px solid var(--line)}
+.rep.ok{border-top-color:var(--ok)}.rep.mid{border-top-color:var(--mid)}.rep.bad{border-top-color:var(--bad)}
+.rep{color:var(--ink)}
+.rh{display:flex;justify-content:space-between;align-items:baseline}
+.rh b{font:700 34px/1 Outfit,sans-serif}
+.rm{font-size:13px;color:var(--mut);margin:4px 0}
+.rep ul{margin:6px 0 0;padding-left:18px;font-size:14px}
+.okt{margin:6px 0 0;font-size:14px;color:var(--ok);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.kpis div{border-left:3px solid var(--sky);padding:2px 0 2px 10px}
+.kpis b{display:block;font:700 30px/1.05 Outfit,sans-serif}
+.kpis span{font-size:13px;color:var(--mut)}
+@media(max-width:600px){.stats,.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.panel ol,.panel ul.l{padding-left:20px;margin:0}
+.panel li{margin-bottom:8px}
+.w{padding:10px 12px;border-radius:10px;background:var(--card);border-left:4px solid var(--sky);margin:0}
+.w.up{border-left-color:var(--ok)}.w.down{border-left-color:var(--bad)}.w.hold{border-left-color:var(--mid)}
+.small{font-size:13px}
+</style>
+<section class="panel">
+  <div class="stats">
+    <div><b id="sRep">0</b><span>повторов</span></div>
+    <div><b id="sDepth">—</b><span>таз к колену</span></div>
+    <div><b id="sKnee">—</b><span>угол колена</span></div>
+    <div><b id="sLean">—</b><span id="lLean">наклон корпуса</span></div>
+  </div>
+  <p id="phase">Выберите источник: камера, видео или демо.</p>
+  <div id="reps" class="reps"></div>
+  <div id="summary"></div>
+</section>
+</div>
+
+<style>
+.help{margin-top:28px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.help{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.help section{background:var(--card);border-radius:14px;padding:16px}
+.help h3{font-size:20px;margin-bottom:8px}
+.help ul{margin:0;padding-left:18px;font-size:15px}
+.help li{margin-bottom:6px}
+</style>
+<div class="help">
+<section><h3>Как снимать</h3><ul>
+<li>Телефон на уровне таза, в 3–4 м, всё тело и стопы в кадре.</li>
+<li>Сбоку: камера строго перпендикулярно. Видны глубина, наклон корпуса, траектория грифа, пятки.</li>
+<li>Спереди: по центру. Видны колени, перекос таза и плеч.</li>
+<li>Свет спереди, облегающая одежда, однотонный фон.</li>
+</ul></section>
+<section><h3>Что оценивается</h3><ul>
+<li>Глубина: таз на уровне колена или ниже.</li>
+<li>Наклон корпуса, «гудморнинг», уход грифа от середины стопы, отрыв пяток, выпрямление наверху.</li>
+<li>Спереди: сведение коленей, смещение и перекос таза, перекос плеч.</li>
+<li>Скорость подъёма таза в м/с и её падение за подход — отсюда совет по весу.</li>
+</ul></section>
+<section><h3>Как запустить с камерой</h3><ul>
+<li>Внутри окна Claude камера и загрузка модели заблокированы, поэтому там работает только демо.</li>
+<li>Откройте этот файл в обычном Chrome или Safari по адресу https: например, перетащите его в Netlify Drop или выложите на GitHub Pages.</li>
+<li>На компьютере достаточно запустить локальный сервер и открыть localhost.</li>
+</ul></section>
+</div>
+</main>
+<video id="vid" playsinline muted></video>
+
+<script>
+{
+/*A*/
+const USED=[0,11,12,23,24,25,26,27,28,29,30,31,32];
+const deg=r=>r*180/Math.PI;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2,v:Math.min(a.v,b.v)});
+function ang(a,b,c){const ax=a.x-b.x,ay=a.y-b.y,cx=c.x-b.x,cy=c.y-b.y;const d=Math.hypot(ax,ay)*Math.hypot(cx,cy)||1;return deg(Math.acos(Math.max(-1,Math.min(1,(ax*cx+ay*cy)/d))))}
+function fromVert(lo,hi){return deg(Math.atan2(Math.abs(hi.x-lo.x),lo.y-hi.y))}
+const maxOf=(a,f)=>a.reduce((m,x)=>Math.max(m,f(x)),-Infinity);
+const minOf=(a,f)=>a.reduce((m,x)=>Math.min(m,f(x)),Infinity);
+
+class OneEuro{
+  constructor(mc,b){this.mc=mc;this.b=b;this.x=null;this.dx=0;this.t=0}
+  a(c,dt){const r=2*Math.PI*c*dt;return r/(r+1)}
+  f(x,t){if(this.x===null){this.x=x;this.t=t;return x}const dt=Math.max(1e-3,t-this.t);this.t=t;const dx=(x-this.x)/dt;this.dx+=this.a(1,dt)*(dx-this.dx);this.x+=this.a(this.mc+this.b*Math.abs(this.dx),dt)*(x-this.x);return this.x}
+}
+
+class Squat{
+  constructor(view,heightCm){this.view=view;this.h=heightCm/100;this.flt={};this.side=null;this.stand=null;this.thigh=0;this.body=0;this.state='top';this.reps=[];this.cur=null;this.base={};this.trail=[];this.live={}}
+  mpp(){return this.body?this.h*0.88/this.body:0}
+  smooth(lm,t){const o=[];for(const i of USED){const p=lm[i]||{x:0,y:0,v:0};const f=this.flt[i]||(this.flt[i]={x:new OneEuro(1.5,.02),y:new OneEuro(1.5,.02)});o[i]={x:f.x.f(p.x,t),y:f.y.f(p.y,t),v:p.v}}return o}
+  feat(p){
+    const L={sh:p[11],hip:p[23],kn:p[25],an:p[27],he:p[29],to:p[31]},R={sh:p[12],hip:p[24],kn:p[26],an:p[28],he:p[30],to:p[32]};
+    const f={nose:p[0]};
+    if(this.view==='side'){
+      const vis=s=>s.sh.v+s.hip.v+s.kn.v+s.an.v,sc=vis(L)-vis(R);
+      if(this.side===null)this.side=sc>=0?'L':'R';else if(this.side==='L'&&sc<-.4)this.side='R';else if(this.side==='R'&&sc>.4)this.side='L';
+      const s=this.side==='L'?L:R;Object.assign(f,s);
+      f.knee=ang(s.hip,s.kn,s.an);f.lean=fromVert(s.hip,s.sh);f.shin=fromVert(s.an,s.kn);
+      f.fwd=Math.sign(s.to.x-s.he.x)||1;f.midX=(s.he.x+s.to.x)/2;f.barDx=(s.sh.x-f.midX)*f.fwd;
+      f.thigh=dist(s.hip,s.kn);f.heelY=s.he.y;f.vis=Math.min(s.hip.v,s.kn.v,s.an.v);
+    }else{
+      f.L=L;f.R=R;f.sh=mid(L.sh,R.sh);f.hip=mid(L.hip,R.hip);f.kn=mid(L.kn,R.kn);f.an=mid(L.an,R.an);
+      f.ankW=Math.abs(L.an.x-R.an.x)||1;f.kr=Math.abs(L.kn.x-R.kn.x)/f.ankW;f.shift=(f.hip.x-f.an.x)/f.ankW;
+      f.tilt=deg(Math.atan(Math.abs(R.sh.y-L.sh.y)/(Math.abs(R.sh.x-L.sh.x)||1)));f.pelvis=L.hip.y-R.hip.y;
+      f.thigh=(dist(L.hip,L.kn)+dist(R.hip,R.kn))/2;f.heelY=(L.he.y+R.he.y)/2;
+      f.knee=(ang(L.hip,L.kn,L.an)+ang(R.hip,R.kn,R.an))/2;f.vis=Math.min(L.hip.v,R.hip.v,L.kn.v,R.kn.v,L.an.v,R.an.v);
+    }
+    return f}
+  step(lm,t){
+    const p=this.smooth(lm,t),f=this.feat(p);f.t=t;this.lastP=p;this.lastF=f;
+    if(f.vis<.3){this.live={lost:true,state:this.state};return f}
+    this.thigh=Math.max(this.thigh*(this.view==='side'?.995:.998),f.thigh);
+    if(this.stand===null)this.stand=f.hip.y;
+    if(this.state!=='down'&&this.state!=='up'){if(f.hip.y<this.stand)this.stand=f.hip.y;else this.stand+=(f.hip.y-this.stand)*.02}
+    const th=this.thigh||1,d=(f.hip.y-this.stand)/th;f.d=d;f.marg=(f.hip.y-f.kn.y)/th;
+    if(this.state==='top'&&d<.04){
+      const bp=f.an.y-f.nose.y;if(bp>0)this.body=this.body?this.body+(bp-this.body)*.1:bp;
+      const B=this.base,e=(k,v)=>{B[k]=B[k]==null?v:B[k]+(v-B[k])*.2};e('heelY',f.heelY);e('kr',f.kr);e('shift',f.shift);
+    }
+    this.trail.push({x:f.sh.x,y:f.sh.y,t});while(this.trail.length&&t-this.trail[0].t>4)this.trail.shift();
+    let ev=null;
+    if(this.state==='lock'){
+      const k=this.lk;k.kmax=Math.max(k.kmax,f.knee);
+      if(f.knee>=165||t-k.t>.7||d>.12){if(k.kmax<158)k.r.issues.push({k:'lock',pen:10,txt:'Не выпрямляешься полностью наверху'});this.done(k.r);ev={rep:k.r};this.state='top';this.lk=null}
+    }
+    if(this.state==='top'&&d>.12){this.state='down';this.cur={t0:t,fr:[],dMax:0,tb:t,ib:0,base:{...this.base},cued:new Set()}}
+    if(this.state==='down'||this.state==='up'){
+      const c=this.cur;c.fr.push(f);
+      if(this.state==='down'){
+        if(d>c.dMax){c.dMax=d;c.tb=t;c.ib=c.fr.length-1}
+        if(c.dMax>.35&&d<c.dMax-.06){this.state='up';ev=this.cueBottom(c)}
+        else if(d<.08){this.state='top';this.cur=null}
+      }else if(d>c.dMax+.02){this.state='down';c.dMax=d;c.tb=t;c.ib=c.fr.length-1}
+      else{
+        ev=this.cueUp(c,f);
+        if(d<.06){const r=this.finish(c,t);this.cur=null;
+          if(this.view==='side'){this.state='lock';this.lk={r,t,kmax:f.knee}}else{this.state='top';this.done(r);ev={rep:r,cue:ev&&ev.cue}}}
+      }
+    }
+    this.live={d,f,state:this.state,ev};
+    return f}
+  say(c,k,txt){if(c.cued.has(k))return null;c.cued.add(k);return{cue:txt}}
+  cueBottom(c){const b=c.fr[c.ib];return b.marg<-.05?this.say(c,'depth','Глубже'):null}
+  cueUp(c,f){
+    const th=this.thigh||1;
+    if((c.base.heelY-f.heelY)/th>.06)return this.say(c,'heel','Вес на пятки');
+    if(this.view==='side'){const b=c.fr[c.ib];if(f.d>c.dMax*.4&&f.lean-b.lean>8)return this.say(c,'gm','Грудь вверх')}
+    else if(f.kr/(c.base.kr||1)<.88)return this.say(c,'valgus','Колени наружу');
+    return null}
+  finish(c,t1){
+    const fr=c.fr,b=fr[c.ib],th=this.thigh||1,mpp=this.mpp(),up=fr.slice(c.ib);
+    const tDown=c.tb-c.t0,tUp=t1-c.tb,last=fr[fr.length-1];
+    const vMean=mpp&&tUp>0?(b.hip.y-last.hip.y)*mpp/tUp:0;
+    let vPeak=0;for(let i=c.ib+2;i<fr.length;i++){const dt=fr[i].t-fr[i-2].t;if(dt>0)vPeak=Math.max(vPeak,(fr[i-2].hip.y-fr[i].hip.y)*mpp/dt)}
+    const R={n:this.reps.length+1,tDown,tUp,vMean,vPeak,depth:b.marg,kneeMin:minOf(fr,x=>x.knee),issues:[]};
+    R.shortCm=mpp&&b.marg<0?Math.round(-b.marg*th*mpp*100):0;
+    const add=(k,pen,txt)=>R.issues.push({k,pen,txt});
+    if(b.marg<-.05)add('depth',Math.min(30,Math.round(10-b.marg*80)),'Не дошёл до параллели');
+    if(maxOf(fr,x=>(c.base.heelY-x.heelY)/th)>.06)add('heel',15,'Пятки отрываются от пола');
+    if(tDown<.6)add('fast',5,'Слишком быстрое опускание');
+    if(this.view==='side'){
+      R.leanMax=maxOf(fr,x=>x.lean);
+      if(b.lean-b.shin>20||R.leanMax>55)add('lean',15,'Корпус сильно падает вперёд');
+      const gm=Math.max(0,maxOf(up.filter(x=>x.d>c.dMax*.4),x=>x.lean))-b.lean;
+      if(gm>8)add('gm',15,'Таз поднимается быстрее плеч («гудморнинг»)');
+      R.bar=maxOf(fr,x=>Math.abs(x.barDx))/th;
+      if(R.bar>.35)add('bar',10,'Гриф уходит от середины стопы');
+    }else{
+      R.kr=minOf(up,x=>x.kr)/(c.base.kr||1);
+      if(R.kr<.88)add('valgus',25,'Колени сводятся внутрь');
+      const s=fr.reduce((a,x)=>{const v=x.shift-c.base.shift;return Math.abs(v)>Math.abs(a)?v:a},0);
+      if(Math.abs(s)>.18)add('shift',15,'Таз смещается '+(s>0?'вправо':'влево')+' (на экране)');
+      if(maxOf(fr,x=>x.tilt)>7)add('tilt',10,'Плечи и гриф перекашиваются');
+      if(maxOf(fr,x=>Math.abs(x.pelvis))/th>.12)add('pelvis',10,'Перекос таза: одна нога работает больше');
+    }
+    return R}
+  done(r){r.score=Math.max(0,100-r.issues.reduce((a,x)=>a+x.pen,0));this.reps.push(r)}
+}
+
+const FIX={
+  depth:'Опускайтесь, пока таз не окажется на уровне колен или ниже. Если не получается, не теряя положения спины, снизьте вес и поработайте над подвижностью голеностопа и таза: присед с паузой внизу, кубковый присед.',
+  heel:'Держите вес на всей стопе, ближе к пяткам. Помогут штангетки или тонкие блины под пятки и растяжка икр.',
+  fast:'Опускайтесь подконтрольно, за 1,5–2 секунды.',
+  lean:'Напрягите пресс перед опусканием и держите грудь выше. Отводите таз назад и вниз одновременно, колени идут вперёд над носками.',
+  gm:'Вставайте плечами и тазом одновременно: первым движением давите спиной в гриф. Помогают паузы внизу и временное снижение веса.',
+  bar:'Ведите гриф строго над серединой стопы, вертикально вниз и вверх.',
+  lock:'Наверху полностью выпрямляйте колени и таз, прежде чем начинать следующий повтор.',
+  valgus:'Активно разводите колени по направлению носков. На разминке помогает резинка над коленями; рабочий вес лучше снизить.',
+  shift:'Распределяйте вес на обе ноги поровну. Проверьте постановку стоп и подвижность слабой стороны.',
+  tilt:'Держите гриф ровно: симметричный хват, встаньте точно по центру грифа.',
+  pelvis:'Одна нога нагружается сильнее. Добавьте односторонние упражнения: выпады, болгарские сплит-приседы.'
+};
+
+function summarize(reps){
+  const n=reps.length;if(!n)return null;
+  const avg=Math.round(reps.reduce((a,r)=>a+r.score,0)/n),cnt={};
+  for(const r of reps)for(const i of r.issues){(cnt[i.k]=cnt[i.k]||{n:0,txt:i.txt}).n++}
+  const top=Object.entries(cnt).sort((a,b)=>b[1].n-a[1].n).map(([k,o])=>({k,n:o.n,txt:o.txt,fix:FIX[k]}));
+  const vs=reps.map(r=>r.vMean).filter(v=>v>.05);
+  const vBest=vs.length?Math.max(...vs):0,vLast=vs.length?vs[vs.length-1]:0,loss=vs.length>1?(vBest-vLast)/vBest:null;
+  const pct=x=>Math.round(x*100)+'%',f2=x=>x.toFixed(2).replace('.',',');
+  const shallow=(cnt.depth&&cnt.depth.n)||0,bad=avg<70;
+  let w;
+  if(bad&&loss!==null&&loss>.2)w=['down','Снизьте вес на 10–15%','Техника разваливается (средняя оценка '+avg+'), а скорость к концу подхода падает на '+pct(loss)+'.'];
+  else if(bad)w=['hold','Вес пока не повышайте','Средняя оценка '+avg+': сначала закрепите технику на этом весе или чуть легче.'];
+  else if(!vs.length)w=['hold','Вес оценить не удалось','Не хватило данных о скорости: проверьте, что в кадре видны голова и стопы.'];
+  else if((loss!==null&&loss>.35)||vLast<.3)w=['down','Подход был близок к отказу','Последний повтор '+f2(vLast)+' м/с'+(loss!==null?', потеря скорости '+pct(loss):'')+'. Снизьте вес на 5–10% или делайте на 1–2 повтора меньше.'];
+  else if(vBest>.75&&(loss===null||loss<.15))w=['up','Можно добавить 5–10%','Повторы быстрые (до '+f2(vBest)+' м/с), скорость почти не падает: запас есть.'];
+  else w=['keep','Вес подходящий','Лучший повтор '+f2(vBest)+' м/с'+(loss!==null?', потеря скорости '+pct(loss):'')+': рабочая зона.'];
+  const amp=[];
+  if(shallow>n/2)amp.push('Увеличьте амплитуду: в '+shallow+' из '+n+' повторов не было параллели.');
+  else if(shallow)amp.push('Амплитуда почти стабильна: параллели не было в '+shallow+' из '+n+' повторов, следите за последними повторами.');
+  else amp.push('Амплитуда в норме: все повторы до параллели или глубже.');
+  const tD=reps.reduce((a,r)=>a+r.tDown,0)/n,tU=reps.reduce((a,r)=>a+r.tUp,0)/n;
+  amp.push(tD<.7?'Опускайтесь медленнее: сейчас около '+tD.toFixed(1).replace('.',',')+' с, лучше 1,5–2 с.':'Темп опускания хороший: около '+tD.toFixed(1).replace('.',',')+' с.');
+  if(n>2&&reps[n-1].tUp>reps[0].tUp*1.5)amp.push('Подъём замедлился с '+reps[0].tUp.toFixed(1).replace('.',',')+' до '+reps[n-1].tUp.toFixed(1).replace('.',',')+' с — признак утомления.');
+  return{n,avg,top,w,amp,vBest,loss,tD,tU}
+}
+
+const DEMO=[
+  {dep:106,lean:36,dn:1.3,up:.9},
+  {dep:108,lean:37,dn:1.3,up:.95},
+  {dep:76,lean:33,dn:.5,up:.8},
+  {dep:104,lean:44,gm:24,dn:1.2,up:1.2,valg:1},
+  {dep:100,lean:38,dn:1.2,up:1.7,heel:16,shift:1}
+];
+function demoPose(view,t){
+  const W=600,G=730,ax=300,Ls=165,Lt=170,Lb=200,rad=Math.PI/180,E=u=>.5-.5*Math.cos(Math.PI*Math.min(1,Math.max(0,u)));
+  let T=0,cfg=DEMO[0],p=0,asc=0,ua=0,done=false;
+  for(let i=0;i<=DEMO.length;i++){
+    if(i===DEMO.length){done=t>T+1;break}
+    const c=DEMO[i],a=T+.9,b=a+c.dn,e=b+.15,z=e+c.up;
+    if(t<z){cfg=c;if(t<a)p=0;else if(t<b)p=E((t-a)/c.dn);else if(t<e)p=1;else{asc=1;ua=(t-e)/c.up;p=1-E(ua)}break}
+    T=z;
+  }
+  const ts=34*p*rad,tt=cfg.dep*p*rad,tb=(cfg.lean*p+(cfg.gm&&asc?cfg.gm*Math.sin(Math.PI*Math.min(1,ua*1.3)):0))*rad;
+  const A={x:ax,y:G},K={x:ax+Ls*Math.sin(ts),y:G-Ls*Math.cos(ts)},H={x:K.x-Lt*Math.sin(tt),y:K.y-Lt*Math.cos(tt)},S={x:H.x+Lb*Math.sin(tb),y:H.y-Lb*Math.cos(tb)};
+  const lift=(cfg.heel||0)*p,n=()=>(Math.random()-.5)*2.5,lm=[];
+  for(let i=0;i<33;i++)lm[i]={x:0,y:0,v:0};
+  const P=(i,x,y,v)=>{lm[i]={x:x+n(),y:y+n(),v}};
+  if(view==='side'){
+    for(const [o,v] of [[0,.95],[1,.45]]){
+      const dx=o*9;
+      P(11+o,S.x+dx,S.y,v);P(23+o,H.x+dx,H.y,v);P(25+o,K.x+dx,K.y,v);P(27+o,A.x+dx,A.y,v);P(29+o,A.x-14+dx,G+14-lift,v);P(31+o,A.x+40+dx,G+16,v);
+    }
+    P(0,S.x+16,S.y-70,.95);
+  }else{
+    const sh=cfg.shift?32*p:0,kx=75+18*p-(cfg.valg&&asc?48*p:0);
+    for(const [i,sg] of [[0,1],[1,-1]]){
+      P(11+i,ax+sg*82+sh*.6,S.y,.95);P(23+i,ax+sg*52+sh,H.y,.95);P(25+i,ax+sg*kx,K.y,.95);P(27+i,ax+sg*75,G,.95);P(29+i,ax+sg*75,G+12-lift,.95);P(31+i,ax+sg*88,G+18,.95);
+    }
+    P(0,ax+sh*.6,S.y-70,.95);
+  }
+  return{lm,done,W,H:800}
+}
+/*Z*/
+
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),vid=$('vid');
+const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODELS={lite:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',full:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'};
+let view='side',mode=null,an=null,lmk=null,lmKind=null,raf=0,stream=null,lastVT=-1,ts=0,demoT0=0,facing='environment',cueTimer=0;
+
+function status(t){$('status').textContent=t}
+function size(W,H){if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}}
+function cls(s){return s>=85?'ok':s>=70?'mid':'bad'}
+function say(t){if(!$('voice').checked)return;try{const u=new SpeechSynthesisUtterance(t);u.lang='ru-RU';u.rate=1.1;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+function unlock(){try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}}
+function cue(t){const c=$('cue');c.textContent=t;c.classList.add('on');clearTimeout(cueTimer);cueTimer=setTimeout(()=>c.classList.remove('on'),1600);say(t)}
+
+function placeholder(msg){size(600,800);ctx.fillStyle='#0b1726';ctx.fillRect(0,0,600,800);ctx.fillStyle='#9fb2c8';ctx.font='600 22px Inter,sans-serif';ctx.textAlign='center';ctx.fillText(msg,300,400);ctx.textAlign='start'}
+
+async function getLM(kind){
+  if(lmk&&lmKind===kind)return lmk;
+  status('Загружаю модель позы…');
+  const mp=await import(MP+'/vision_bundle.mjs');
+  const fs=await mp.FilesetResolver.forVisionTasks(MP+'/wasm');
+  const o=d=>({baseOptions:{modelAssetPath:MODELS[kind],delegate:d},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
+  if(lmk){try{lmk.close()}catch(e){}lmk=null}
+  try{lmk=await mp.PoseLandmarker.createFromOptions(fs,o('GPU'))}catch(e){lmk=await mp.PoseLandmarker.createFromOptions(fs,o('CPU'))}
+  lmKind=kind;status('');return lmk}
+
+function halt(){cancelAnimationFrame(raf);raf=0;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}vid.pause();$('bEnd').hidden=true;$('bFlip').hidden=true}
+function begin(m){halt();mode=m;an=new Squat(view,+$('h').value||175);lastVT=-1;$('reps').innerHTML='';$('summary').innerHTML='';status('');stats()}
+function fail(e){console.error(e);halt();mode=null;placeholder('Не удалось запустить');status((e&&e.name==='NotAllowedError'?'Нет доступа к камере. ':'Модель позы или камера недоступны. ')+'Внутри окна Claude камера и загрузка модели заблокированы: откройте файл в обычном браузере (см. «Как запустить с камерой»). Демо работает везде.')}
+
+async function startCam(){
+  begin('cam');placeholder('Запускаю камеру…');
+  try{
+    await getLM('lite');
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}},audio:false});
+    vid.srcObject=stream;await vid.play();$('bEnd').hidden=false;$('bFlip').hidden=false;loop();
+  }catch(e){fail(e)}
+}
+async function startFile(file){
+  begin('file');placeholder('Готовлю видео…');
+  try{
+    await getLM('full');
+    vid.srcObject=null;vid.src=URL.createObjectURL(file);vid.muted=true;
+    await new Promise((ok,no)=>{vid.onloadeddata=ok;vid.onerror=()=>no(new Error('video'))});
+    vid.playbackRate=+$('rate').value;await vid.play();loop();
+  }catch(e){fail(e)}
+}
+function startDemo(){begin('demo');demoT0=performance.now();loop()}
+vid.addEventListener('ended',()=>{if(mode==='file')endSet()});
+
+function loop(){
+  raf=requestAnimationFrame(loop);
+  if(mode==='demo'){
+    const t=(performance.now()-demoT0)/1000,r=demoPose(view,t);
+    size(r.W,r.H);ctx.fillStyle='#0b1726';ctx.fillRect(0,0,r.W,r.H);
+    ctx.strokeStyle='#22395a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,748);ctx.lineTo(r.W,748);ctx.stroke();
+    ctx.fillStyle='#9fb2c8';ctx.font='15px Inter,sans-serif';ctx.fillText('Демо: синтетический скелет',16,786);
+    proc(r.lm,t);if(r.done)endSet();return;
+  }
+  if(!lmk||vid.readyState<2)return;
+  const t=vid.currentTime;if(t===lastVT)return;lastVT=t;
+  const W=vid.videoWidth,H=vid.videoHeight;if(!W)return;
+  size(W,H);ctx.drawImage(vid,0,0,W,H);
+  ts=Math.max(ts+1,performance.now());
+  let res;try{res=lmk.detectForVideo(vid,ts)}catch(e){return}
+  const raw=res&&res.landmarks&&res.landmarks[0];
+  if(raw)proc(raw.map(p=>({x:p.x*W,y:p.y*H,v:p.visibility==null?1:p.visibility})),mode==='cam'?performance.now()/1000:t);
+  else{$('phase').textContent='Не вижу человека в кадре'}
+}
+
+function proc(lm,t){
+  const f=an.step(lm,t);draw(an.lastP,f);
+  const ev=an.live.ev;if(ev){if(ev.cue)cue(ev.cue);if(ev.rep)addRep(ev.rep)}
+  stats();
+}
+
+function draw(p,f){
+  const W=cv.width,lw=Math.max(3,W/180),r=lw*1.6;
+  const line=(a,b,c)=>{ctx.strokeStyle=c||'#b6f23a';ctx.lineWidth=lw;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()};
+  const dot=(a,c)=>{ctx.fillStyle=c||'#fff';ctx.strokeStyle='#0b1726';ctx.lineWidth=lw/2;ctx.beginPath();ctx.arc(a.x,a.y,r,0,7);ctx.fill();ctx.stroke()};
+  ctx.lineCap='round';
+  if(an.trail.length>1){ctx.fillStyle='rgba(255,255,255,.75)';an.trail.forEach((q,i)=>{if(i%2)return;ctx.beginPath();ctx.arc(q.x,q.y,lw*.55,0,7);ctx.fill()})}
+  const deep=f.marg!=null&&f.marg>=-.05;
+  if(an.view==='side'){
+    ctx.setLineDash([lw,lw*2]);line({x:f.midX,y:f.he.y+r*2},{x:f.midX,y:Math.max(0,f.sh.y-W*.25)},'rgba(255,255,255,.6)');ctx.setLineDash([]);
+    line(f.sh,f.hip);line(f.hip,f.kn);line(f.kn,f.an);line(f.an,f.he);line(f.he,f.to);line(f.an,f.to);
+    line({x:f.kn.x-W*.08,y:f.kn.y},{x:f.kn.x+W*.08,y:f.kn.y},deep?'#3fd085':'rgba(255,255,255,.35)');
+    [f.sh,f.hip,f.kn,f.an].forEach(a=>dot(a));dot(f.hip,deep?'#3fd085':'#fff');
+    label(Math.round(f.knee)+'°',f.kn.x+r*2,f.kn.y-r*2,lw);
+  }else{
+    const{L,R}=f,val=an.cur&&f.kr/(an.cur.base.kr||1)<.88;
+    for(const s of [L,R]){line(s.sh,s.hip);line(s.hip,s.kn,val?'#ff6b6b':null);line(s.kn,s.an,val?'#ff6b6b':null);line(s.an,s.to)}
+    line(L.sh,R.sh);line(L.hip,R.hip);
+    for(const s of [L,R])[s.sh,s.hip,s.kn,s.an].forEach(a=>dot(a));
+    line({x:f.kn.x-W*.2,y:f.kn.y},{x:f.kn.x+W*.2,y:f.kn.y},deep?'#3fd085':'rgba(255,255,255,.3)');
+  }
+}
+function label(t,x,y,lw){ctx.font='700 '+Math.round(lw*6)+'px Outfit,sans-serif';const w=ctx.measureText(t).width;ctx.fillStyle='rgba(11,23,38,.8)';ctx.fillRect(x-lw,y-lw*6,w+lw*2,lw*7.5);ctx.fillStyle='#fff';ctx.fillText(t,x,y)}
+
+function stats(){
+  const L=an&&an.live,f=L&&L.f;
+  $('sRep').textContent=an?an.reps.length:0;
+  $('lLean').textContent=view==='side'?'наклон корпуса':'колени к старту';
+  if(!f){$('sDepth').textContent=$('sKnee').textContent=$('sLean').textContent='—';return}
+  const mpp=an.mpp(),cm=mpp?Math.round(f.marg*an.thigh*mpp*100):null;
+  $('sDepth').textContent=cm==null?Math.round(f.marg*100)+'%':(cm>=0?'ниже '+cm:'выше '+(-cm))+' см';
+  $('sKnee').textContent=Math.round(f.knee)+'°';
+  $('sLean').textContent=view==='side'?Math.round(f.lean)+'°':Math.round(f.kr/(an.cur?an.cur.base.kr||1:an.base.kr||f.kr)*100)+'%';
+  $('phase').textContent=L.lost?'Не вижу ноги целиком':L.state==='down'?'Опускание':L.state==='up'?'Подъём':'Стойка — можно начинать';
+}
+
+function depthTxt(r){return r.depth>=.1?'ниже параллели':r.depth>=-.05?'параллель':'не хватило '+(r.shortCm?r.shortCm+' см':'до параллели')}
+function addRep(r){
+  const d=document.createElement('div');d.className='rep '+cls(r.score);
+  d.innerHTML='<div class="rh"><span>Повтор '+r.n+'</span><b class="'+cls(r.score)+'">'+r.score+'</b></div><div class="rm">'+depthTxt(r)+' · вверх '+r.tUp.toFixed(1).replace('.',',')+' с'+(r.vMean?' · '+r.vMean.toFixed(2).replace('.',',')+' м/с':'')+'</div>'+(r.issues.length?'<ul>'+r.issues.map(i=>'<li>'+i.txt+'</li>').join('')+'</ul>':'<p class="okt">Чисто</p>');
+  $('reps').appendChild(d);d.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+
+function endSet(){
+  halt();const m=mode;mode=null;
+  const S=summarize(an.reps),box=$('summary');
+  if(!S){box.innerHTML='<p class="mut">Повторы не найдены. Проверьте, что в кадре всё тело и выбран правильный ракурс.</p>';return}
+  box.innerHTML='<h2>Итог подхода</h2><div class="kpis"><div><b>'+S.n+'</b><span>повторов</span></div><div><b class="'+cls(S.avg)+'">'+S.avg+'</b><span>средняя оценка</span></div><div><b>'+(S.vBest?S.vBest.toFixed(2).replace('.',','):'—')+'</b><span>лучшая скорость, м/с</span></div><div><b>'+(S.loss!=null?Math.round(S.loss*100)+'%':'—')+'</b><span>потеря скорости</span></div></div>'
+   +'<h3>Что исправить</h3>'+(S.top.length?'<ol>'+S.top.map(x=>'<li><b>'+x.txt+'</b> — '+x.n+' из '+S.n+'. '+x.fix+'</li>').join('')+'</ol>':'<p>Ошибок не найдено. Отличный подход.</p>')
+   +'<h3>Вес</h3><p class="w '+S.w[0]+'"><b>'+S.w[1]+'.</b> '+S.w[2]+'</p>'
+   +'<h3>Амплитуда и темп</h3><ul class="l">'+S.amp.map(x=>'<li>'+x+'</li>').join('')+'</ul>'
+   +'<p><button id="copy">Скопировать отчёт</button></p><p class="mut small">Оценки ориентировочные: 2D-видео, порог по скорости общий, а не личный. Для точных советов по весу нужен профиль «вес → скорость» по истории ваших тренировок.</p>';
+  if(m==='demo')box.insertAdjacentHTML('afterbegin','<p class="mut small">Демо на синтетических данных: повтор 3 — неглубокий и быстрый, 4 — «гудморнинг» (спереди: колени внутрь), 5 — медленный, с отрывом пяток (спереди: смещение таза).</p>');
+  $('copy').onclick=async()=>{
+    const txt=['Присед ('+(view==='side'?'сбоку':'спереди')+'): '+S.n+' повт., средняя оценка '+S.avg]
+      .concat(an.reps.map(r=>'Повтор '+r.n+': '+r.score+' — '+depthTxt(r)+', подъём '+r.tUp.toFixed(1)+' с'+(r.vMean?', '+r.vMean.toFixed(2)+' м/с':'')+(r.issues.length?'; '+r.issues.map(i=>i.txt).join('; '):'')))
+      .concat(['Вес: '+S.w[1]+'. '+S.w[2]],S.top.map(x=>'Исправить: '+x.txt+'. '+x.fix),S.amp).join('\n');
+    try{await navigator.clipboard.writeText(txt);$('copy').textContent='Скопировано'}catch(e){$('copy').textContent='Не удалось скопировать'}
+  };
+}
+
+function setView(v){view=v;$('vSide').setAttribute('aria-pressed',v==='side');$('vFront').setAttribute('aria-pressed',v==='front');
+  if(mode==='demo')startDemo();else if(mode){an=new Squat(view,+$('h').value||175);$('reps').innerHTML='';$('summary').innerHTML=''}stats()}
+$('vSide').onclick=()=>setView('side');
+$('vFront').onclick=()=>setView('front');
+$('bCam').onclick=()=>{unlock();startCam()};
+$('bDemo').onclick=()=>{unlock();startDemo()};
+$('bEnd').onclick=()=>endSet();
+$('bFlip').onclick=()=>{facing=facing==='user'?'environment':'user';startCam()};
+$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f){unlock();startFile(f)}};
+$('rate').onchange=()=>{if(mode==='file')vid.playbackRate=+$('rate').value};
+placeholder('Камера, видео или демо');
+}
+</script>
+</body>
+</html>
