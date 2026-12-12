@@ -110,6 +110,9 @@ video#vid{display:none}
 .stats div{background:var(--card);border-radius:12px;padding:10px}
 .stats b{display:block;font:700 clamp(22px,4.5vw,34px)/1.05 Outfit,sans-serif}
 .stats span{font-size:13px;color:var(--mut)}
+.trace{background:var(--card);border-radius:12px;padding:8px 10px 6px;margin-bottom:10px}
+.trace canvas{display:block;width:100%;height:90px}
+.trace span{font-size:12px;color:var(--mut)}
 #phase{font-weight:600;margin:0 0 14px;color:var(--mut)}
 .panel h2{font-size:28px;margin:22px 0 10px}
 .panel h3{font-size:20px;margin:18px 0 8px}
@@ -141,6 +144,7 @@ video#vid{display:none}
     <div><b id="sKnee">—</b><span>угол колена</span></div>
     <div><b id="sLean">—</b><span id="lLean">наклон корпуса</span></div>
   </div>
+  <div class="trace"><canvas id="tr" height="90"></canvas><span>Глубина за 10 с · зелёные метки — засчитанные повторы</span></div>
   <p id="phase">Введите цель и нажмите «Начать запись упражнения».</p>
   <div id="reps" class="reps"></div>
   <div id="summary"></div>
@@ -238,7 +242,7 @@ class OneEuro{
 }
 
 class Squat{
-  constructor(view,heightCm){this.view=view;this.h=heightCm/100;this.flt={};this.side=null;this.stand=null;this.thigh=0;this.body=0;this.state='top';this.topMin=null;this.reps=[];this.cur=null;this.base={};this.trail=[];this.live={}}
+  constructor(view,heightCm){this.view=view;this.h=heightCm/100;this.flt={};this.side=null;this.standLeg=null;this.standS=null;this.hist=[];this.marks=[];this.thigh=0;this.skip=0;this.prevHip=null;this.body=0;this.state='top';this.topMin=null;this.reps=[];this.cur=null;this.base={};this.trail=[];this.live={}}
   mpp(){return this.body?this.h*0.88/this.body:0}
   smooth(lm,t){const o=[];for(const i of USED){const p=lm[i]||{x:0,y:0,v:0};const f=this.flt[i]||(this.flt[i]={x:new OneEuro(1.5,.02),y:new OneEuro(1.5,.02)});o[i]={x:f.x.f(p.x,t),y:f.y.f(p.y,t),v:p.v}}return o}
   feat(p){
@@ -250,23 +254,35 @@ class Squat{
       const s=this.side==='L'?L:R;Object.assign(f,s);
       f.knee=ang(s.hip,s.kn,s.an);f.lean=fromVert(s.hip,s.sh);f.shin=fromVert(s.an,s.kn);
       f.fwd=Math.sign(s.to.x-s.he.x)||1;f.midX=(s.he.x+s.to.x)/2;f.barDx=(s.sh.x-f.midX)*f.fwd;
-      f.thigh=dist(s.hip,s.kn);f.heelY=s.he.y;f.vis=Math.min(s.hip.v,s.kn.v,s.an.v);
+      f.thigh=dist(s.hip,s.kn);f.heelY=s.he.y-s.to.y;f.vis=Math.min(s.hip.v,s.kn.v,s.an.v);
     }else{
       f.L=L;f.R=R;f.sh=mid(L.sh,R.sh);f.hip=mid(L.hip,R.hip);f.kn=mid(L.kn,R.kn);f.an=mid(L.an,R.an);
       f.ankW=Math.abs(L.an.x-R.an.x)||1;f.kr=Math.abs(L.kn.x-R.kn.x)/f.ankW;f.shift=(f.hip.x-f.an.x)/f.ankW;
       f.tilt=deg(Math.atan(Math.abs(R.sh.y-L.sh.y)/(Math.abs(R.sh.x-L.sh.x)||1)));f.pelvis=L.hip.y-R.hip.y;
-      f.thigh=(dist(L.hip,L.kn)+dist(R.hip,R.kn))/2;f.heelY=(L.he.y+R.he.y)/2;
-      f.knee=(ang(L.hip,L.kn,L.an)+ang(R.hip,R.kn,R.an))/2;f.vis=Math.min(L.hip.v,R.hip.v,L.kn.v,R.kn.v,L.an.v,R.an.v);
+      f.thigh=(dist(L.hip,L.kn)+dist(R.hip,R.kn))/2;f.heelY=(L.he.y+R.he.y-L.to.y-R.to.y)/2;
+      f.knee=(ang(L.hip,L.kn,L.an)+ang(R.hip,R.kn,R.an))/2;f.hv=(L.hip.v+R.hip.v)/2;f.vis=Math.min((L.sh.v+R.sh.v)/2,(L.kn.v+R.kn.v)/2,(L.an.v+R.an.v)/2);
     }
     return f}
   step(lm,t){
+    const h1=lm[23],h2=lm[24];
+    if(h1&&h2&&this.prevHip&&this.standLeg){
+      const hx=(h1.x+h2.x)/2,hy=(h1.y+h2.y)/2;
+      if(Math.hypot(hx-this.prevHip.x,hy-this.prevHip.y)/this.standLeg>.35&&this.skip<12){this.skip++;this.live={lost:true,state:this.state};return this.lastF||{}}
+      if(this.skip>=12){this.flt={};this.standLeg=null;this.standS=null;this.state='top';this.cur=null;this.lk=null;this.topMin=null}
+    }
+    this.skip=0;if(h1&&h2)this.prevHip={x:(h1.x+h2.x)/2,y:(h1.y+h2.y)/2};
     const p=this.smooth(lm,t),f=this.feat(p);f.t=t;this.lastP=p;this.lastF=f;
     if(f.vis<.3){this.live={lost:true,state:this.state};return f}
-    this.thigh=Math.max(this.thigh*(this.view==='side'?.995:.998),f.thigh);
-    if(this.stand===null)this.stand=f.hip.y;
-    const th=this.thigh||1;
-    if(this.state==='top'||this.state==='lock'){if(f.hip.y<this.stand)this.stand=f.hip.y;else if(this.state==='top'&&(f.hip.y-this.stand)/th<.12)this.stand+=(f.hip.y-this.stand)*.02}
-    const d=(f.hip.y-this.stand)/th;f.d=d;f.marg=(f.hip.y-f.kn.y)/th;
+    const leg=f.an.y-f.hip.y,legS=f.an.y-f.sh.y;f.leg=leg;
+    if(this.standLeg==null||leg>this.standLeg)this.standLeg=leg;
+    else if(this.state==='top'&&(this.standLeg-leg)/this.standLeg<.06)this.standLeg+=(leg-this.standLeg)*.02;
+    if(this.standS==null||legS>this.standS)this.standS=legS;
+    else if(this.state==='top'&&(this.standS-legS)/this.standS<.06)this.standS+=(legS-this.standS)*.02;
+    const th=Math.max(1,this.standLeg*.5);this.thigh=th;
+    const dh=(this.standLeg-leg)/th,ds=(this.standS-legS)/th;
+    let d=dh;if(this.view==='front'&&f.hv<.5)d=ds*.8;
+    f.d=d;f.marg=(f.hip.y-f.kn.y)/th;this.hist.push({t,d});while(this.hist.length&&t-this.hist[0].t>10)this.hist.shift();
+    if(this.state==='down'&&this.cur&&t-this.cur.t0>8){this.state='top';this.cur=null;this.standLeg=leg;this.standS=legS;this.topMin=null;return f}
     if(this.state==='top'&&d<.04){
       const bp=f.an.y-f.nose.y;if(bp>0)this.body=this.body?this.body+(bp-this.body)*.1:bp;
       const B=this.base,e=(k,v)=>{B[k]=B[k]==null?v:B[k]+(v-B[k])*.2};e('heelY',f.heelY);e('kr',f.kr);e('shift',f.shift);
@@ -279,7 +295,7 @@ class Squat{
       if(stood||again||t-k.t>.9){
         const noLock=k.dmin>.18||(this.view==='side'&&k.kmax<158);
         if(noLock)k.r.issues.push({k:'lock',pen:10,txt:'Не выпрямляешься полностью наверху'});
-        this.done(k.r);ev={rep:k.r};this.state='top';this.lk=null;
+        this.done(k.r);this.marks.push(t);ev={rep:k.r};this.state='top';this.lk=null;
       }
     }
     if(this.state==='top'){
@@ -314,8 +330,8 @@ class Squat{
   finish(c,t1){
     const fr=c.fr,b=fr[c.ib],th=this.thigh||1,mpp=this.mpp(),up=fr.slice(c.ib);
     const tDown=c.tb-c.t0,tUp=t1-c.tb,last=fr[fr.length-1];
-    const vMean=mpp&&tUp>0?(b.hip.y-last.hip.y)*mpp/tUp:0;
-    let vPeak=0;for(let i=c.ib+2;i<fr.length;i++){const dt=fr[i].t-fr[i-2].t;if(dt>0)vPeak=Math.max(vPeak,(fr[i-2].hip.y-fr[i].hip.y)*mpp/dt)}
+    const vMean=mpp&&tUp>0?(b.d-last.d)*th*mpp/tUp:0;
+    let vPeak=0;for(let i=c.ib+2;i<fr.length;i++){const dt=fr[i].t-fr[i-2].t;if(dt>0)vPeak=Math.max(vPeak,(fr[i-2].d-fr[i].d)*th*mpp/dt)}
     const R={n:this.reps.length+1,tDown,tUp,vMean,vPeak,depth:b.marg,kneeMin:minOf(fr,x=>x.knee),issues:[]};
     R.shortCm=mpp&&b.marg<0?Math.round(-b.marg*th*mpp*100):0;
     const add=(k,pen,txt)=>R.issues.push({k,pen,txt});
@@ -599,7 +615,15 @@ function draw(p,f){
 }
 function label(t,x,y,lw){ctx.font='700 '+Math.round(lw*6)+'px Outfit,sans-serif';const w=ctx.measureText(t).width;ctx.fillStyle='rgba(11,23,38,.8)';ctx.fillRect(x-lw,y-lw*6,w+lw*2,lw*7.5);ctx.fillStyle='#fff';ctx.fillText(t,x,y)}
 
-function stats(){
+function trace(){
+  const c=$('tr'),W=c.clientWidth||300,H=90,dpr=window.devicePixelRatio||1;if(c.width!==Math.round(W*dpr)){c.width=Math.round(W*dpr);c.height=H*dpr}
+  const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+  if(!an||!an.hist.length)return;const h=an.hist,t1=h[h.length-1].t,t0=t1-10,X=t=>(t-t0)/10*W,Y=d=>H-6-Math.max(0,Math.min(1.8,d))/1.8*(H-12);
+  x.strokeStyle='rgba(127,140,160,.35)';x.setLineDash([3,4]);x.beginPath();x.moveTo(0,Y(.25));x.lineTo(W,Y(.25));x.stroke();x.setLineDash([]);
+  x.strokeStyle='#3fd085';x.lineWidth=2;for(const m of an.marks)if(m>t0){x.beginPath();x.moveTo(X(m),4);x.lineTo(X(m),H-4);x.stroke()}
+  x.strokeStyle='#4fb3e8';x.lineWidth=2.5;x.beginPath();h.forEach((p,i)=>i?x.lineTo(X(p.t),Y(p.d)):x.moveTo(X(p.t),Y(p.d)));x.stroke();
+}
+function stats(){trace();
   const L=an&&an.live,f=L&&L.f;
   $('sRep').textContent=(an?an.reps.length:0)+(goal&&mode?' / '+goal:'');
   $('lLean').textContent=view==='side'?'наклон корпуса':'колени к старту';
