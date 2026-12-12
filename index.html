@@ -202,6 +202,7 @@ video#vid{display:none}
 <li>Нажмите «Начать запись упражнения», поставьте телефон и встаньте в кадр, пока идёт отсчёт.</li>
 <li>Запись остановится сама через пару секунд после последнего повтора цели. Можно остановить раньше кнопкой «Завершить подход».</li>
 <li>Ниже появятся видео, снимки ошибок и разбор.</li>
+<li>В зачёт идёт любой повтор, даже неглубокий или без полного выпрямления; его ошибки показываются в отчёте.</li>
 </ol></section>
 <section><h3>Как снимать</h3><ul>
 <li>Телефон на уровне таза, в 3–4 м, всё тело и стопы в кадре.</li>
@@ -237,7 +238,7 @@ class OneEuro{
 }
 
 class Squat{
-  constructor(view,heightCm){this.view=view;this.h=heightCm/100;this.flt={};this.side=null;this.stand=null;this.thigh=0;this.body=0;this.state='top';this.reps=[];this.cur=null;this.base={};this.trail=[];this.live={}}
+  constructor(view,heightCm){this.view=view;this.h=heightCm/100;this.flt={};this.side=null;this.stand=null;this.thigh=0;this.body=0;this.state='top';this.topMin=null;this.reps=[];this.cur=null;this.base={};this.trail=[];this.live={}}
   mpp(){return this.body?this.h*0.88/this.body:0}
   smooth(lm,t){const o=[];for(const i of USED){const p=lm[i]||{x:0,y:0,v:0};const f=this.flt[i]||(this.flt[i]={x:new OneEuro(1.5,.02),y:new OneEuro(1.5,.02)});o[i]={x:f.x.f(p.x,t),y:f.y.f(p.y,t),v:p.v}}return o}
   feat(p){
@@ -263,8 +264,9 @@ class Squat{
     if(f.vis<.3){this.live={lost:true,state:this.state};return f}
     this.thigh=Math.max(this.thigh*(this.view==='side'?.995:.998),f.thigh);
     if(this.stand===null)this.stand=f.hip.y;
-    if(this.state!=='down'&&this.state!=='up'){if(f.hip.y<this.stand)this.stand=f.hip.y;else this.stand+=(f.hip.y-this.stand)*.02}
-    const th=this.thigh||1,d=(f.hip.y-this.stand)/th;f.d=d;f.marg=(f.hip.y-f.kn.y)/th;
+    const th=this.thigh||1;
+    if(this.state==='top'||this.state==='lock'){if(f.hip.y<this.stand)this.stand=f.hip.y;else if(this.state==='top'&&(f.hip.y-this.stand)/th<.12)this.stand+=(f.hip.y-this.stand)*.02}
+    const d=(f.hip.y-this.stand)/th;f.d=d;f.marg=(f.hip.y-f.kn.y)/th;
     if(this.state==='top'&&d<.04){
       const bp=f.an.y-f.nose.y;if(bp>0)this.body=this.body?this.body+(bp-this.body)*.1:bp;
       const B=this.base,e=(k,v)=>{B[k]=B[k]==null?v:B[k]+(v-B[k])*.2};e('heelY',f.heelY);e('kr',f.kr);e('shift',f.shift);
@@ -272,21 +274,31 @@ class Squat{
     this.trail.push({x:f.sh.x,y:f.sh.y,t});while(this.trail.length&&t-this.trail[0].t>4)this.trail.shift();
     let ev=null;
     if(this.state==='lock'){
-      const k=this.lk;k.kmax=Math.max(k.kmax,f.knee);
-      if(f.knee>=165||t-k.t>.7||d>.12){if(k.kmax<158)k.r.issues.push({k:'lock',pen:10,txt:'Не выпрямляешься полностью наверху'});this.done(k.r);ev={rep:k.r};this.state='top';this.lk=null}
+      const k=this.lk;k.kmax=Math.max(k.kmax,f.knee);k.dmin=Math.min(k.dmin,d);this.topMin=Math.min(this.topMin,d);if(d<this.topMin+.03)this.lowT=t;
+      const again=d>this.topMin+.10,stood=d<.08&&(this.view!=='side'||f.knee>=163);
+      if(stood||again||t-k.t>.9){
+        const noLock=k.dmin>.18||(this.view==='side'&&k.kmax<158);
+        if(noLock)k.r.issues.push({k:'lock',pen:10,txt:'Не выпрямляешься полностью наверху'});
+        this.done(k.r);ev={rep:k.r};this.state='top';this.lk=null;
+      }
     }
-    if(this.state==='top'&&d>.12){this.state='down';this.cur={t0:t,fr:[],dMax:0,tb:t,ib:0,base:{...this.base},cued:new Set()}}
+    if(this.state==='top'){
+      this.topMin=this.topMin==null?d:Math.min(this.topMin,d);if(d<this.topMin+.03)this.lowT=t;
+      if(d>this.topMin+.10){this.state='down';this.cur={t0:this.lowT==null?t:this.lowT,d0:this.topMin,fr:[],dMax:d,tb:t,ib:0,base:{...this.base},cued:new Set()}}
+    }
     if(this.state==='down'||this.state==='up'){
       const c=this.cur;c.fr.push(f);
       if(this.state==='down'){
-        if(d>c.dMax){c.dMax=d;c.tb=t;c.ib=c.fr.length-1}
-        if(c.dMax>.35&&d<c.dMax-.06){this.state='up';ev=this.cueBottom(c)}
-        else if(d<.08){this.state='top';this.cur=null}
+        if(d>=c.dMax){c.dMax=d;c.tb=t;c.ib=c.fr.length-1}
+        const amp=c.dMax-c.d0;
+        if(amp>=.25&&d<c.dMax-.05){this.state='up';ev=this.cueBottom(c)}
+        else if(amp<.25&&d<c.d0+.04){this.state='top';this.cur=null;this.topMin=d}
       }else if(d>c.dMax+.02){this.state='down';c.dMax=d;c.tb=t;c.ib=c.fr.length-1}
       else{
         ev=this.cueUp(c,f);
-        if(d<.06){const r=this.finish(c,t);this.cur=null;
-          if(this.view==='side'){this.state='lock';this.lk={r,t,kmax:f.knee}}else{this.state='top';this.done(r);ev={rep:r,cue:ev&&ev.cue}}}
+        if(d<c.dMax-.7*(c.dMax-c.d0)&&t-c.t0>.35){
+          const r=this.finish(c,t);this.cur=null;this.state='lock';this.lk={r,t,kmax:f.knee,dmin:d};this.topMin=d;
+        }
       }
     }
     this.live={d,f,state:this.state,ev};
@@ -307,7 +319,7 @@ class Squat{
     const R={n:this.reps.length+1,tDown,tUp,vMean,vPeak,depth:b.marg,kneeMin:minOf(fr,x=>x.knee),issues:[]};
     R.shortCm=mpp&&b.marg<0?Math.round(-b.marg*th*mpp*100):0;
     const add=(k,pen,txt)=>R.issues.push({k,pen,txt});
-    if(b.marg<-.05)add('depth',Math.min(30,Math.round(10-b.marg*80)),'Не дошёл до параллели');
+    if(b.marg<-.05)add('depth',Math.min(30,Math.round(10-b.marg*80)),b.marg<-.45?'Неполная амплитуда: четверть приседа':'Не дошёл до параллели');
     if(maxOf(fr,x=>(c.base.heelY-x.heelY)/th)>.06)add('heel',15,'Пятки отрываются от пола');
     if(tDown<.6)add('fast',5,'Слишком быстрое опускание');
     if(this.view==='side'){
@@ -367,24 +379,25 @@ function summarize(reps,goal){
   const tD=reps.reduce((a,r)=>a+r.tDown,0)/n,tU=reps.reduce((a,r)=>a+r.tUp,0)/n;
   amp.push(tD<.7?'Опускайтесь медленнее: сейчас около '+tD.toFixed(1).replace('.',',')+' с, лучше 1,5–2 с.':'Темп опускания хороший: около '+tD.toFixed(1).replace('.',',')+' с.');
   if(n>2&&reps[n-1].tUp>reps[0].tUp*1.5)amp.push('Подъём замедлился с '+reps[0].tUp.toFixed(1).replace('.',',')+' до '+reps[n-1].tUp.toFixed(1).replace('.',',')+' с — признак утомления.');
-  return{n,avg,top,w,amp,vBest,loss,tD,tU}
+  const clean=reps.filter(r=>!r.issues.length).length;
+  return{n,avg,top,w,amp,vBest,loss,tD,tU,clean}
 }
 
 const DEMO=[
-  {dep:106,lean:36,dn:1.3,up:.9},
+  {dep:106,lean:36,dn:1.3,up:.9,ret:.42},
   {dep:108,lean:37,dn:1.3,up:.95},
-  {dep:76,lean:33,dn:.5,up:.8},
+  {dep:52,lean:26,dn:.5,up:.6},
   {dep:104,lean:44,gm:24,dn:1.2,up:1.2,valg:1},
   {dep:100,lean:38,dn:1.2,up:1.7,heel:16,shift:1}
 ];
-function demoPose(view,t){
+function demoPose(view,t,D=DEMO){
   const W=600,G=730,ax=300,Ls=165,Lt=170,Lb=200,rad=Math.PI/180,E=u=>.5-.5*Math.cos(Math.PI*Math.min(1,Math.max(0,u)));
-  let T=0,cfg=DEMO[0],p=0,asc=0,ua=0,done=false;
-  for(let i=0;i<=DEMO.length;i++){
-    if(i===DEMO.length){done=t>T+1;break}
-    const c=DEMO[i],a=T+.9,b=a+c.dn,e=b+.15,z=e+c.up;
-    if(t<z){cfg=c;if(t<a)p=0;else if(t<b)p=E((t-a)/c.dn);else if(t<e)p=1;else{asc=1;ua=(t-e)/c.up;p=1-E(ua)}break}
-    T=z;
+  let T=0,cfg=D[0],p=0,asc=0,ua=0,done=false,prev=0;
+  for(let i=0;i<=D.length;i++){
+    if(i===D.length){done=t>T+1;p=prev;break}
+    const c=D[i],a=T+(prev?.35:.9),b=a+c.dn,e=b+.15,z=e+c.up,rt=c.ret||0;
+    if(t<z){cfg=c;if(t<a)p=prev;else if(t<b)p=prev+(1-prev)*E((t-a)/c.dn);else if(t<e)p=1;else{asc=1;ua=(t-e)/c.up;p=1-(1-rt)*E(ua)}break}
+    T=z;prev=rt;
   }
   const ts=34*p*rad,tt=cfg.dep*p*rad,tb=(cfg.lean*p+(cfg.gm&&asc?cfg.gm*Math.sin(Math.PI*Math.min(1,ua*1.3)):0))*rad;
   const A={x:ax,y:G},K={x:ax+Ls*Math.sin(ts),y:G-Ls*Math.cos(ts)},H={x:K.x-Lt*Math.sin(tt),y:K.y-Lt*Math.cos(tt)},S={x:H.x+Lb*Math.sin(tb),y:H.y-Lb*Math.cos(tb)};
@@ -612,15 +625,16 @@ async function endSet(){
   const S=summarize(an.reps,goal),box=$('summary');
   if(!S){box.innerHTML='<p class="mut">Повторы не найдены. Проверьте, что в кадре всё тело и выбран правильный ракурс.</p>'}
   else{
-    const g=goal?(S.n>=goal?'<p class="w up goalres"><b>Цель выполнена:</b> '+S.n+' из '+goal+'.</p>':'<p class="w down goalres"><b>Цель не выполнена:</b> '+S.n+' из '+goal+'.</p>'):'';
+    const cl=' В зачёт идут все повторы: чистых '+S.clean+', с ошибками '+(S.n-S.clean)+'.';
+    const g=goal?(S.n>=goal?'<p class="w up goalres"><b>Цель выполнена:</b> '+S.n+' из '+goal+'.'+cl+'</p>':'<p class="w down goalres"><b>Цель не выполнена:</b> '+S.n+' из '+goal+'.'+cl+'</p>'):'<p class="w goalres">'+cl.trim()+'</p>';
     box.innerHTML='<h2>Итог подхода</h2><div class="kpis"><div><b>'+S.n+(goal?' / '+goal:'')+'</b><span>повторов</span></div><div><b class="'+cls(S.avg)+'">'+S.avg+'</b><span>средняя оценка</span></div><div><b>'+(S.vBest?S.vBest.toFixed(2).replace('.',','):'—')+'</b><span>лучшая скорость, м/с</span></div><div><b>'+(S.loss!=null?Math.round(S.loss*100)+'%':'—')+'</b><span>потеря скорости</span></div></div>'+g
      +'<h3>Что исправить</h3>'+(S.top.length?'<ol>'+S.top.map(x=>'<li><b>'+x.txt+'</b> — '+x.n+' из '+S.n+'. '+x.fix+'</li>').join('')+'</ol>':'<p>Ошибок не найдено. Отличный подход.</p>')
      +'<h3>Вес</h3><p class="w '+S.w[0]+'"><b>'+S.w[1]+'.</b> '+S.w[2]+'</p>'
      +'<h3>Амплитуда и темп</h3><ul class="l">'+S.amp.map(x=>'<li>'+x+'</li>').join('')+'</ul>'
      +'<p><button id="copy">Скопировать отчёт</button></p><p class="mut small">Оценки ориентировочные: 2D-видео, порог по скорости общий, а не личный. Для точных советов по весу нужен профиль «вес → скорость» по истории ваших тренировок.</p>';
-    if(m==='demo')box.insertAdjacentHTML('afterbegin','<p class="mut small">Демо на синтетических данных: повтор 3 — неглубокий и быстрый, 4 — «гудморнинг» (спереди: колени внутрь), 5 — медленный, с отрывом пяток (спереди: смещение таза).</p>');
+    if(m==='demo')box.insertAdjacentHTML('afterbegin','<p class="mut small">Демо на синтетических данных: повтор 1 — без полного выпрямления наверху, 3 — четверть приседа, быстро, 4 — «гудморнинг» (спереди: колени внутрь), 5 — медленный, с отрывом пяток (спереди: смещение таза).</p>');
     $('copy').onclick=async()=>{
-      const txt=['Присед ('+(view==='side'?'сбоку':'спереди')+'): '+S.n+(goal?' из '+goal:'')+' повт., средняя оценка '+S.avg]
+      const txt=['Присед ('+(view==='side'?'сбоку':'спереди')+'): '+S.n+(goal?' из '+goal:'')+' повт. (чистых '+S.clean+', с ошибками '+(S.n-S.clean)+'), средняя оценка '+S.avg]
         .concat(an.reps.map(r=>'Повтор '+r.n+': '+r.score+' — '+depthTxt(r)+', подъём '+r.tUp.toFixed(1)+' с'+(r.vMean?', '+r.vMean.toFixed(2)+' м/с':'')+(r.issues.length?'; '+r.issues.map(i=>i.txt).join('; '):'')))
         .concat(['Вес: '+S.w[1]+'. '+S.w[2]],S.top.map(x=>'Исправить: '+x.txt+'. '+x.fix),S.amp).join('\n');
       try{await navigator.clipboard.writeText(txt);$('copy').textContent='Скопировано'}catch(e){$('copy').textContent='Не удалось скопировать'}
