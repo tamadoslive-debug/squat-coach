@@ -114,7 +114,8 @@ video#vid{display:none}
 <div class="opt">
   <label>Камера <select id="facing"><option value="user">фронтальная</option><option value="environment">основная</option></select></label>
   <label>Рост, см <input id="h" type="number" min="120" max="230" value="175"></label>
-  <label><input id="voice" type="checkbox" checked> Голос</label>
+  <label><input id="voice" type="checkbox" checked> Голосовые подсказки</label>
+  <label><input id="cntVoice" type="checkbox" checked> Считать повторы вслух</label>
   <label><input id="mirror" type="checkbox" checked> Зеркально</label>
   <label>Обработка видео <select id="rate"><option value="1">1×</option><option value="0.5" selected>0,5× — точнее</option><option value="0.25">0,25× — слабый телефон</option></select></label>
 </div>
@@ -202,6 +203,7 @@ video#vid{display:none}
       <p class="mut small">Видео записано вместе со скелетом и счётчиком повторов. Нажмите на снимок, чтобы открыть его и перейти к этому моменту в видео.</p>
       <div class="mbtns"><button id="rvPlay" class="go">Смотреть с озвучкой</button><button id="rvTest">Проверить звук</button></div>
       <label class="vchk"><input id="rvVoice" type="checkbox" checked> Озвучивать ошибки при просмотре</label>
+      <label class="vchk"><input id="rvCnt" type="checkbox" checked> Считать повторы вслух</label>
       <p class="small mut">Нет звука на iPhone? Выключите беззвучный режим (переключатель сбоку или кнопка действия) и прибавьте громкость: в беззвучном режиме Safari не произносит текст.</p>
       <p class="mut small" id="rvEvN"></p>
       <div class="mbtns"><a id="rvDl" class="btn" hidden>Скачать видео</a></div>
@@ -342,7 +344,7 @@ class Squat{
       else{
         ev=this.cueUp(c,f);
         if(d<c.dMax-.7*(c.dMax-c.d0)&&t-c.t0>.35){
-          const r=this.finish(c,t);this.cur=null;this.state='lock';this.lk={r,t,kmax:f.knee,dmin:d};this.topMin=d;
+          const r=this.finish(c,t);this.cur=null;this.state='lock';this.lk={r,t,kmax:f.knee,dmin:d};this.topMin=d;ev={cue:ev&&ev.cue,count:r.n};
         }
       }
     }
@@ -354,6 +356,7 @@ class Squat{
       const a=q.ah-B['ah'+i],h=q.hh-B['hh'+i],v=(q.fv>=.5?(a+h)/2:a)/th,L=c.hl[i];
       L.push(v);if(L.length>4)L.shift();if(L.length===4)c.hmax[i]=Math.max(c.hmax[i],Math.min(...L));c.hx=c.hx||[];c.hx[i]=q.x});
   }
+  shown(){return this.reps.length+(this.state==='lock'?1:0)}
   heelLift(c){return c.hmax?Math.max(...c.hmax):0}
   say(c,k,txt){if(c.cued.has(k))return null;c.cued.add(k);return{cue:txt}}
   cueBottom(c){const b=c.fr[c.ib],tg=this.tgt();return b.marg<tg-this.u(2)?this.say(c,'depth','Глубже'):b.marg>tg+this.u(5)?this.say(c,'deep','Слишком глубоко'):null}
@@ -499,14 +502,15 @@ let ruVoice=null;
 function pickVoice(){try{const v=speechSynthesis.getVoices();ruVoice=v.find(x=>/^ru/i.test(x.lang))||null}catch(e){}}
 try{pickVoice();speechSynthesis.addEventListener('voiceschanged',pickVoice)}catch(e){}
 function session(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}}
-function speak(t,rate){
+function speak(t,rate,queue){
   session();
   try{const go=()=>{const u=new SpeechSynthesisUtterance(t);u.lang='ru-RU';if(ruVoice)u.voice=ruVoice;u.rate=rate||1.05;speechSynthesis.speak(u)};
-    if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel();setTimeout(go,90)}else go()}catch(e){}
+    if(!queue&&(speechSynthesis.speaking||speechSynthesis.pending)){speechSynthesis.cancel();setTimeout(go,90)}else go()}catch(e){}
 }
-function say(t){if($('voice').checked)speak(t,1.1)}
+function say(t,queue){if($('voice').checked)speak(t,1.1,queue)}
+function sayCount(n){if($('cntVoice').checked)speak(String(n),1.15,true)}
 function unlock(){session();try{if(!ruVoice)pickVoice();const u=new SpeechSynthesisUtterance('.');u.volume=0;u.lang='ru-RU';speechSynthesis.speak(u)}catch(e){}}
-function cue(t){const c=$('cue');c.textContent=t;c.classList.add('on');clearTimeout(cueTimer);cueTimer=setTimeout(()=>c.classList.remove('on'),1600);say(t)}
+function cue(t,queue){const c=$('cue');c.textContent=t;c.classList.add('on');clearTimeout(cueTimer);cueTimer=setTimeout(()=>c.classList.remove('on'),1600);say(t,queue)}
 function placeholder(msg){size(600,800);ctx.fillStyle='#0b1726';ctx.fillRect(0,0,600,800);ctx.fillStyle='#9fb2c8';ctx.font='600 22px Inter,sans-serif';ctx.textAlign='center';ctx.fillText(msg,300,400);ctx.textAlign='start'}
 
 async function getLM(kind){
@@ -615,7 +619,7 @@ function proc(lm,t){
   const prev=an.state,f=an.step(lm,t),st=an.state;draw(an.lastP,f);
   if(prev==='down'&&st==='up')snapB=grab();
   if(st==='up'&&!midDone&&an.cur&&f.d<an.cur.dMax*.6){snapM=grab();midDone=true}
-  const ev=an.live.ev;if(ev){if(ev.cue)cue(ev.cue);if(ev.rep)onRep(ev.rep)}
+  const ev=an.live.ev;if(ev){if(ev.cue)cue(ev.cue);if(ev.count){sayCount(ev.count);vEv.push({t:Math.max(0,clock()),txt:String(ev.count),count:true})}if(ev.rep)onRep(ev.rep)}
   if(st==='down'&&prev!=='down'&&prev!=='up'){if(prev==='top'||prev==='lock'){snapM=null;midDone=false}}
   stats();
 }
@@ -628,7 +632,7 @@ function onRep(r){
     if(!snapM||!b.length||!m.length){const c=(m.length&&snapM)||snapB||snapM;if(c)shots.push(shot(c,r,crit))}
     else{shots.push(shot(snapB,r,b));shots.push(shot(snapM,r,m))}
   }
-  if(goal&&an.reps.length>=goal&&!autoEnd&&mode!=='file'){cue('Цель выполнена');autoEnd=setTimeout(()=>{if(mode)endSet()},2500)}
+  if(goal&&an.reps.length>=goal&&!autoEnd&&mode!=='file'){cue('Цель выполнена',true);autoEnd=setTimeout(()=>{if(mode)endSet()},2500)}
 }
 function shot(src,r,iss){
   const c=document.createElement('canvas');c.width=src.width;c.height=src.height;const x=c.getContext('2d');x.drawImage(src,0,0);
@@ -642,10 +646,10 @@ function shot(src,r,iss){
 
 function hud(){
   if(!an||phase!=='run')return;
-  const W=cv.width,fs=Math.round(W/11),t=an.reps.length+(goal?' / '+goal:''),pad=Math.round(fs*.3);
+  const W=cv.width,fs=Math.round(W/11),t=an.shown()+(goal?' / '+goal:''),pad=Math.round(fs*.3);
   ctx.font='700 '+fs+'px Outfit,Inter,sans-serif';const w=ctx.measureText(t).width;
   const x=W-w-pad*3,y=pad;ctx.fillStyle='rgba(11,23,38,.78)';ctx.fillRect(x,y,w+pad*2,fs*1.25);
-  ctx.fillStyle=goal&&an.reps.length>=goal?'#3fd085':'#fff';ctx.fillText(t,x+pad,y+fs*1.02);
+  ctx.fillStyle=goal&&an.shown()>=goal?'#3fd085':'#fff';ctx.fillText(t,x+pad,y+fs*1.02);
 }
 
 function draw(p,f){
@@ -684,7 +688,7 @@ function trace(){
 }
 function stats(){trace();
   const L=an&&an.live,f=L&&L.f;
-  $('sRep').textContent=(an?an.reps.length:0)+(goal&&mode?' / '+goal:'');
+  $('sRep').textContent=(an?an.shown():0)+(goal&&mode?' / '+goal:'');
   $('lLean').textContent=view==='side'?'наклон корпуса':'колени к старту';
   if(!f){$('sDepth').textContent=$('sKnee').textContent=$('sLean').textContent='—';return}
   const mpp=an.mpp(),cm=mpp?Math.round(f.marg*an.thigh*mpp*100):null;
@@ -733,13 +737,14 @@ function review(m,blob){
   rv.style.transform=m==='file'&&!(blob&&blob.size)&&$('mirror').checked?'scaleX(-1)':'';
   if(url){rv.src=url;$('rvBox').hidden=false}else{$('rvBox').hidden=true;$('rvNo').hidden=false}
   $('galN').textContent=shots.length?'· '+shots.length:'';
-  $('rvEvN').textContent=vEv.length?'Голос назовёт ошибки в '+vEv.length+' '+(vEv.length===1?'повторе':'повторах')+' в тот момент, когда они происходят на видео.':'Ошибок для озвучки нет — все повторы чистые.';rvPrev=0;
+  vEv.sort((a,b)=>a.t-b.t);const nErr=vEv.filter(e=>!e.count).length;
+  $('rvEvN').textContent=nErr?'Голос считает повторы и называет ошибки в '+nErr+' '+(nErr===1?'повторе':'повторах')+' в тот момент, когда они происходят на видео.':'Голос считает повторы; ошибок нет — все повторы чистые.';rvPrev=0;
   $('gal').innerHTML=shots.length?shots.map((s,i)=>'<button class="shot" data-i="'+i+'"><img src="'+s.url+'" alt="Повтор '+s.rep+'"><span><b>Повтор '+s.rep+' · '+fmt(s.t)+'</b>'+s.txt.join(', ')+'</span></button>').join(''):'<p class="ok" style="font-weight:600;margin:0">Критических ошибок не было.</p>';
   $('review').hidden=false;setTimeout(()=>$('review').scrollIntoView({behavior:'smooth',block:'start'}),300);
 }
 function sayR(t){if($('rvVoice').checked)speak(t,1.05)}
 function capR(t){const c=$('rvCap');c.textContent=t;c.hidden=false;clearTimeout(capTimer);capTimer=setTimeout(()=>c.hidden=true,3500)}
-rv.addEventListener('timeupdate',()=>{const now=rv.currentTime;if(!rv.paused&&now>rvPrev&&now-rvPrev<1.5){const e=vEv.filter(x=>x.t>rvPrev&&x.t<=now).pop();if(e){capR(e.txt);sayR(e.txt)}}rvPrev=now});
+rv.addEventListener('timeupdate',()=>{const now=rv.currentTime;if(!rv.paused&&now>rvPrev&&now-rvPrev<1.5){for(const e of vEv.filter(x=>x.t>rvPrev&&x.t<=now)){if(e.count){if($('rvCnt').checked)speak(e.txt,1.15,true)}else{capR(e.txt);if($('rvVoice').checked)speak(e.txt,1.05,true)}}}rvPrev=now});
 rv.addEventListener('seeking',()=>{rvPrev=rv.currentTime;try{speechSynthesis.cancel()}catch(e){}});
 $('rvPlay').onclick=()=>{unlock();if(rv.ended)rv.currentTime=0;rvPrev=Math.max(0,rv.currentTime-.05);rv.play().catch(()=>{})};
 $('rvTest').onclick=()=>{unlock();setTimeout(()=>speak('Проверка звука. Если слышно — озвучка работает.',1.05),150)};
